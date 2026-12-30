@@ -22,20 +22,11 @@ set -eu
 
 payload_sha256='@PAYLOAD_SHA256@'
 workspace=
+status=0
 
 die() {
   printf 'tomori.vim installer: %s\n' "$1" >&2
   exit 1
-}
-
-# shellcheck disable=SC2329 # The EXIT trap calls this function.
-cleanup() {
-  status=$?
-  trap - EXIT
-  trap '' HUP INT TERM
-  [ -z "$workspace" ] || rm -rf -- "$workspace" ||
-    printf 'tomori.vim installer: could not remove %s\n' "$workspace" >&2
-  exit "$status"
 }
 
 # Only these modes never ask a question. The value of an option is not a mode.
@@ -107,7 +98,14 @@ unset TAR_OPTIONS
 
 # The shell handles a signal after the running command ends. The files therefore
 # stay in place until install.sh has stopped.
-trap cleanup EXIT
+trap '
+  status=$?
+  trap - EXIT
+  trap "" HUP INT TERM
+  [ -z "$workspace" ] || rm -rf -- "$workspace" ||
+    printf "tomori.vim installer: could not remove %s\n" "$workspace" >&2
+  exit "$status"
+' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
