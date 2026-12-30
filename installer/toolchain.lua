@@ -1,5 +1,5 @@
 -- Prints the languages and agent choice of the installed release for provision.sh:
---   nvim --clean -n -i NONE -l toolchain.lua selection
+--   nvim --clean --noplugin -n -i NONE -l toolchain.lua selection
 -- The output is one line, such as "python,go on" or "none off".
 local LANGUAGES = { 'python', 'c', 'cpp', 'swift', 'rust', 'go', 'typescript' }
 

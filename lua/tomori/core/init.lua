@@ -1,5 +1,14 @@
 local M = {}
 
+---Return the event and optional pattern for changes to a buffer's modified flag.
+function M.modified_event()
+  -- Neovim 0.13 replaced BufModifiedSet with OptionSet for 'modified'.
+  if vim.fn.exists('##BufModifiedSet') == 1 then
+    return 'BufModifiedSet'
+  end
+  return 'OptionSet', 'modified'
+end
+
 function M.setup()
   vim.g.mapleader = ' '
   vim.keymap.set({ 'n', 'x' }, '<Space>', '<Nop>')

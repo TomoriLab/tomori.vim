@@ -222,7 +222,8 @@ tools_failed() {
 # The last step. Reading the installed profile needs a working Neovim.
 set_up_languages() {
   say '' ''
-  selection=$(NVIM_LOG_FILE=/dev/null nvim --clean -n -i NONE \
+  # The bundled autoread plugin creates a log directory even during a preview on Neovim 0.13.
+  selection=$(NVIM_LOG_FILE=/dev/null nvim --clean --noplugin -n -i NONE \
     -l "$installer/toolchain.lua" selection </dev/null) || selection=
   case $selection in
   ?*' on' | ?*' off') ;;

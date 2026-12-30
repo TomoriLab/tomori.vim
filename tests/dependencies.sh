@@ -98,7 +98,7 @@ sandbox() {
   cat - "$root/tests/fakes/dependencies" >"$box/fake" <<'EOF'
 #!/bin/sh
 case "${0##*/} $*" in
-'nvim --clean -n -i NONE -l '*'/source tree/installer/toolchain.lua selection')
+'nvim --clean --noplugin -n -i NONE -l '*'/source tree/installer/toolchain.lua selection')
   cat "$TOMORI_TEST_BOX/selection"
   exit "$(cat "$TOMORI_TEST_BOX/selection.status")"
   ;;

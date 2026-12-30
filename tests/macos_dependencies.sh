@@ -72,7 +72,7 @@ case "\${0##*/} \$*" in
   exit
   ;;
 'uname -m') cat '$box/machine'; exit ;;
-'nvim --clean -n -i NONE -l '*'/installer/toolchain.lua selection') echo 'python,go off'; exit ;;
+'nvim --clean --noplugin -n -i NONE -l '*'/installer/toolchain.lua selection') echo 'python,go off'; exit ;;
 'nvim --version') cat '$box/nvim.version'; exit ;;
 'nvim '*'/installer/manager.lua validate') echo validate >>'$box/calls.log'; exit ;;
 'nvim '*'/installer/manager.lua status') echo status >>'$box/calls.log'; exit ;;

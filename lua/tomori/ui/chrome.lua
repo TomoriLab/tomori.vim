@@ -468,7 +468,9 @@ function M.setup(group)
     end)
   end)
 
-  on({ 'BufAdd', 'BufDelete', 'BufWipeout', 'BufFilePost', 'BufModifiedSet', 'DirChanged', 'TermOpen' }, refresh_tabs)
+  on({ 'BufAdd', 'BufDelete', 'BufWipeout', 'BufFilePost', 'DirChanged', 'TermOpen' }, refresh_tabs)
+  local modified_event, pattern = require('tomori.core').modified_event()
+  on(modified_event, refresh_tabs, { pattern = pattern })
   on('OptionSet', function(event)
     refresh_tabs(event)
     if vim.fn.bufwinid(event.buf) ~= -1 then

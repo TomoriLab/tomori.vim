@@ -942,10 +942,11 @@ local function watch()
   local group = api.nvim_create_augroup('tomori.explorer', { clear = true })
   -- Scheduling lets commands that switch buffers temporarily finish first.
   -- Opening one file enters several buffers, so events share a pending callback.
-  local function on(events, callback)
+  local function on(events, callback, pattern)
     local pending = false
     api.nvim_create_autocmd(events, {
       group = group,
+      pattern = pattern,
       callback = function()
         if pending then
           return
@@ -974,7 +975,8 @@ local function watch()
   })
   on({ 'WinScrolled' }, paint_visible)
   on({ 'BufEnter' }, follow)
-  on({ 'BufModifiedSet' }, decorate)
+  local modified_event, pattern = require('tomori.core').modified_event()
+  on(modified_event, decorate, pattern)
   on({ 'FocusGained', 'ShellCmdPost', 'BufWritePost' }, function()
     if #sidebars() > 0 then
       keep_press(refresh)

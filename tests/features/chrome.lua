@@ -174,6 +174,13 @@ lua([[
 request('nvim_buf_set_lines', 0, 0, 1, true, { 'changed' })
 settle()
 has(2, '한글.txt ● ×')
+-- Undo and redo must update the marker without switching tabs or saving.
+request('nvim_command', 'silent undo')
+settle()
+has(2, '한글.txt ●', true)
+request('nvim_command', 'silent redo')
+settle()
+has(2, '한글.txt ● ×')
 click(2, '●', 2)
 assert(name() == '100% 한글.txt' and request('nvim_get_option_value', 'modified', {}), 'cancel must keep the text')
 click(2, '●', 2)
