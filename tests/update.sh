@@ -156,7 +156,9 @@ refuse() {
   shift
   remember
   run "$launcher" self update "$@"
-  [ "$actual" -ne 0 ] && [ "$actual" -ne 124 ] || fail "exit $actual instead of a failure: $*"
+  if [ "$actual" -eq 0 ] || [ "$actual" -eq 124 ]; then
+    fail "exit $actual instead of a failure: $*"
+  fi
   grep -qF -- "$reason" "$errors" || fail "missing error \"$reason\": $*"
   # A known reason may quote the traceback of a broken release.
   [ -n "$reason" ] || ! grep -qF 'stack traceback' "$errors" || fail "a traceback was printed: $*"
@@ -624,12 +626,14 @@ rm -f "$work/executed"
 refuse 'no trusted release signers' --yes
 refuse 'no trusted release signers' --yes --commit "$(commit_of v0.10.0)"
 refuse 'no trusted release signers' --yes --channel snapshot
-signers="$XDG_CONFIG_HOME/tomori-vim/allowed_signers"
+signers="$XDG_CONFIG_HOME/tomori-vim/release-keys.asc"
 mkdir -p "${signers%/*}"
 : >"$signers"
 refuse 'no trusted release signers' --yes
 echo '# no trusted key' >"$signers"
-refuse 'no SSH signature' --yes
+refuse 'expected armored OpenPGP public keys' --yes
+printf '%s\n' '-----BEGIN PGP PUBLIC KEY BLOCK-----' '' fixture '-----END PGP PUBLIC KEY BLOCK-----' >"$signers"
+refuse 'must have one OpenPGP signature' --yes
 fixture_git tag v0.11.0 'v0.10.0^{commit}'
 refuse 'not a signed annotated tag' --yes --version 0.11.0
 fixture_git update-ref refs/tags/v0.12.0 refs/tags/v0.10.0
@@ -637,9 +641,50 @@ refuse 'signed under another name' --yes --version 0.12.0
 # The signature block is well-formed text without a valid signature in it.
 printf '%s\n' v0.13.0 '' '-----BEGIN SSH SIGNATURE-----' 'U1NIU0lH' '-----END SSH SIGNATURE-----' |
   fixture_git tag -a -F - v0.13.0 'v0.10.0^{commit}'
-refuse 'is not trusted' --yes --version 0.13.0
+refuse 'must have one OpenPGP signature' --yes --version 0.13.0
+
+# A fake verifier checks the exact bytes and simulates GnuPG status records.
+rm "$work/bin/gpg"
+cat >"$work/bin/gpg" <<'EOF'
+#!/bin/sh
+set -eu
+work=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+case "$*" in
+  "--no-options --homedir $HOME --batch --no-tty --no-autostart --no-auto-key-locate --no-auto-key-retrieve --no-auto-key-import --status-fd=1 "*) ;;
+  *) exit 1 ;;
+esac
+case "$*" in
+  *' --import')
+    cmp - "$work/keys" || exit 1
+    touch "$HOME/imported"
+    ;;
+  *' --verify '*)
+    [ -f "$HOME/imported" ]
+    cmp - "$work/payload" || exit 1
+    cmp "$HOME/../signature.asc" "$work/signature" || exit 1
+    cat "$work/status"
+    ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$work/bin/gpg"
+cp "$signers" "$work/keys"
+fixture_git cat-file tag v0.10.0 >"$work/payload"
+printf '%s\n' '-----BEGIN PGP SIGNATURE-----' '' fixture '-----END PGP SIGNATURE-----' >"$work/signature"
+object=$(cat "$work/payload" "$work/signature" | fixture_git mktag)
+fixture_git update-ref refs/tags/v0.10.0 "$object"
+for status in EXPSIG EXPKEYSIG REVKEYSIG KEYREVOKED NO_PUBKEY BADSIG VALIDSIG; do
+  printf '[GNUPG:] %s fixture\n' GOODSIG VALIDSIG "$status" >"$work/status"
+  refuse 'is not trusted' --yes --version 0.10.0
+done
+printf '[GNUPG:] %s fixture\n' VALIDSIG >"$work/status"
+refuse 'is not trusted' --yes --version 0.10.0
 [ ! -e "$work/executed" ] || fail 'an unsigned release was run'
 pass 'public releases without a trusted signature are refused'
+printf '[GNUPG:] %s fixture\n' GOODSIG VALIDSIG >"$work/status"
+update 0 --yes --version 0.10.0
+editor_is 0.10.0
+pass 'only a trusted OpenPGP signature over the exact release tag allows installation'
 
 [ "$releases_before" = "$(
   repository=$releases
@@ -651,8 +696,9 @@ pass 'public releases without a trusted signature are refused'
 [ ! -e "$work/network.log" ] || fail "git was given a URL: $(cat "$work/network.log")"
 [ ! -e "$TOMORI_TEST_LOG" ] || fail "an external tool was run: $(cat "$TOMORI_TEST_LOG")"
 # Neovim keeps an empty directory per user; everything below it must be gone.
-[ -z "$(find "$TMPDIR" -mindepth 2)" ] && [ -z "$(find "$TMPDIR" -mindepth 1 ! -name 'nvim.*')" ] ||
+if [ -n "$(find "$TMPDIR" -mindepth 2)" ] || [ -n "$(find "$TMPDIR" -mindepth 1 ! -name 'nvim.*')" ]; then
   fail "temporary files were left: $(find "$TMPDIR" -mindepth 1)"
+fi
 pass 'nothing is left behind and nothing uses the network'
 
 printf '%d tests passed\n' "$passed"

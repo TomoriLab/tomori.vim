@@ -213,7 +213,8 @@ refuse 'symbolic link' 'symbolic link'
 rm "$settings"
 ln -s "$scratch/absent.json" "$settings"
 if activate; then fail 'a dangling link was accepted'; fi
-[ -L "$settings" ] && [ ! -e "$scratch/absent.json" ] || fail 'a dangling link was followed'
+[ -L "$settings" ] || fail 'the dangling link was replaced'
+[ ! -e "$scratch/absent.json" ] || fail 'a dangling link was followed'
 rm "$settings"
 ok 'symbolic links are never replaced or followed'
 

@@ -10,7 +10,9 @@ die() {
   exit 1
 }
 
-[ "$#" -eq 1 ] && [ -n "$1" ] || die 'usage: check_tag.sh TAG_OBJECT'
+if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+  die 'usage: check_tag.sh TAG_OBJECT'
+fi
 tag=refs/tags/$GITHUB_REF_NAME
 [ "$(git rev-parse --verify "$tag")" = "$1" ] || die "$GITHUB_REF_NAME changed after verification"
 [ "$(git rev-parse --verify HEAD)" = "$(git rev-parse --verify "$tag^{commit}")" ] ||

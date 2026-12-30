@@ -18,8 +18,9 @@ actual=$("$(dirname -- "$0")/channel.sh" "$1")
 
 CDPATH='' cd -- "$3"
 for file in install.sh install.sh.sha256; do
-  [ -f "$file" ] && [ ! -L "$file" ] && [ -s "$file" ] ||
+  if [ ! -f "$file" ] || [ -L "$file" ] || [ ! -s "$file" ]; then
     fail "$file is missing, empty or not a regular file"
+  fi
 done
 # The whole file is compared, so it cannot name another path or add entries.
 sum=$(sha256sum <install.sh)

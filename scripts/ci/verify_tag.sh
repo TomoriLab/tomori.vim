@@ -2,8 +2,8 @@
 # Verify the signed tag that the release workflow was started on. Writes the
 # step outputs "channel" and "tag_object".
 #
-# TOMORI_ALLOWED_SIGNERS holds public keys in the ssh-keygen allowed signers
-# format. DEPLOY_PAGES is "true" when the website was requested.
+# TOMORI_GPG_PUBLIC_KEYS holds armored OpenPGP public keys.
+# DEPLOY_PAGES is "true" when the website was requested.
 set -eu
 
 die() {
@@ -12,16 +12,18 @@ die() {
 }
 
 [ "${GITHUB_REF_TYPE:-}" = tag ] || die 'start the release workflow on a v* tag, not on a branch'
-[ -n "${TOMORI_ALLOWED_SIGNERS:-}" ] ||
-  die 'the repository variable TOMORI_ALLOWED_SIGNERS is not set'
+[ -n "${TOMORI_GPG_PUBLIC_KEYS:-}" ] ||
+  die 'the repository variable TOMORI_GPG_PUBLIC_KEYS is not set'
 
 head=$(git rev-parse --verify HEAD)
 [ "$head" = "$(git rev-parse --verify "$GITHUB_SHA^{commit}")" ] ||
   die 'the checkout is not the commit of this workflow run'
 
-signers=$RUNNER_TEMP/allowed_signers
-printf '%s\n' "$TOMORI_ALLOWED_SIGNERS" >"$signers"
-channel=$(sh scripts/release/verify.sh "$GITHUB_REF_NAME" "$signers")
+keys=$(mktemp "$RUNNER_TEMP/release-keys.XXXXXXXX")
+trap 'rm -f -- "$keys"' EXIT
+trap 'exit 1' HUP INT TERM
+printf '%s\n' "$TOMORI_GPG_PUBLIC_KEYS" >"$keys"
+channel=$(sh scripts/release/verify.sh "$GITHUB_REF_NAME" "$keys")
 case $channel in
 stable) ;;
 preview | snapshot)

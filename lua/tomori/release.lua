@@ -536,8 +536,8 @@ local function install_update()
     'Tag:       ' .. update.tag,
     'Commit:    ' .. update.commit,
     '',
-    'This downloads exactly this commit. Its tag must be signed by a key listed in',
-    'allowed_signers in your settings directory, or nothing is installed. Settings and',
+    'This downloads exactly this commit. Its tag must match an OpenPGP key in',
+    'release-keys.asc in your settings directory, or nothing is installed. Settings and',
     'profile are kept, and this editor stays on its version until you restart it.',
   }, '\n')
   -- Cancel is the default, so a stray Enter never starts an installation.

@@ -77,8 +77,9 @@ valid_directory() {
 }
 
 HOME=${HOME:-}
-valid_directory "$HOME" && [ -d "$HOME" ] ||
+if ! valid_directory "$HOME" || [ ! -d "$HOME" ]; then
   die 'HOME must be an existing absolute directory' 'HOME은 존재하는 절대 경로 디렉터리여야 합니다'
+fi
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 valid_directory "$data" ||
   die 'XDG_DATA_HOME must be an absolute path without colons' 'XDG_DATA_HOME은 콜론이 없는 절대 경로여야 합니다'
@@ -208,7 +209,8 @@ read_manager() {
 # Prints the distribution package that provides a program.
 package_for() {
   case $manager:$1 in
-  apt:python | dnf:python) [ "$manager" = apt ] && echo python3-venv || echo python3 ;;
+  apt:python) echo python3-venv ;;
+  dnf:python) echo python3 ;;
   pacman:python) echo python ;;
   *:npm | *:zenity) echo "$1" ;;
   apt:clangd) echo clangd ;;
@@ -406,10 +408,11 @@ run_steps() {
   if [ -n "$pip_tools" ] && prepare_toolchain; then
     # -I keeps modules in the working directory from being imported. Rerunning
     # venv also repairs the environment after a Python upgrade.
-    # shellcheck disable=SC2086 # These are fixed names from make_plan.
-    act user /usr/bin/python3 -I -m venv "$toolchain/venv" &&
+    if act user /usr/bin/python3 -I -m venv "$toolchain/venv"; then
+      # shellcheck disable=SC2086 # These are fixed names from make_plan.
       act user "$toolchain/venv/bin/python" -I -m pip install --no-input \
         --disable-pip-version-check --only-binary :all: $pip_tools || :
+    fi
   fi
   if [ "$npm" = 1 ] && prepare_toolchain; then
     # The language server needs tsserver.js, so the major version is bounded.
@@ -476,8 +479,9 @@ else
     say 'These commands will run:' '다음 명령을 실행합니다.'
     phase=preview
     run_steps
-    [ -z "$pip_tools" ] && [ "$npm" = 0 ] ||
+    if [ -n "$pip_tools" ] || [ "$npm" != 0 ]; then
       say "Python and Node.js tools are kept in $toolchain." "Python 및 Node.js 도구는 $toolchain에 설치됩니다."
+    fi
     say 'They download and install software from the configured package sources. Dependencies may be added or upgraded, and completed steps are not undone if a later one fails.' \
       '설정된 패키지 저장소에서 소프트웨어를 내려받아 설치합니다. 의존성이 추가되거나 업그레이드될 수 있으며, 이후 단계가 실패해도 완료된 단계는 되돌리지 않습니다.'
   else

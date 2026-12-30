@@ -174,7 +174,7 @@ end
 
 -- Every Git process gets only this environment. User and system configuration,
 -- credential helpers, proxies, hooks and URL rewrites therefore have no effect.
-local function open_git(directory, source)
+local function open_tools(directory, source)
   local home = directory .. '/home'
   vim.fn.mkdir(home, 'p', 448)
   local path = vim.tbl_filter(function(entry)
@@ -194,10 +194,7 @@ local function open_git(directory, source)
     GIT_TERMINAL_PROMPT = '0',
     GIT_NO_LAZY_FETCH = '1',
   }
-  return function(arguments, options)
-    options = options or {}
-    local command = { 'git', '-c', 'http.followRedirects=false', '-c', 'fetch.fsckObjects=true' }
-    vim.list_extend(command, arguments)
+  local function run(command, options)
     -- A separate process group lets a timeout also stop transport helpers.
     local started, process = pcall(vim.system, command, {
       cwd = home,
@@ -208,19 +205,40 @@ local function open_git(directory, source)
       timeout = options.timeout or METADATA_TIMEOUT,
     })
     if not started then
+      if command[1] == 'gpg' then
+        fail('cannot run gpg; install GnuPG to verify remote updates')
+      end
       fail('cannot run git; install Git 2.34 or later')
     end
     local waited, result = pcall(process.wait, process)
     if not waited or not result or result.code == 124 or result.signal ~= 0 then
       uv.kill(-process.pid, 'sigkill')
-      fail('git %s timed out or was interrupted', options.name or arguments[1])
+      fail('%s timed out or was interrupted', options.name)
     end
     if result.code ~= 0 then
+      if command[1] == 'gpg' then
+        fail('%s', options.failure)
+      end
       local detail = printable(vim.trim(result.stderr):gsub('%s*\n%s*', '; ')):sub(1, 500)
-      fail('%s', (options.failure or 'git ' .. arguments[1] .. ' failed') .. (detail ~= '' and ': ' .. detail or ''))
+      fail('%s', options.failure .. (detail ~= '' and ': ' .. detail or ''))
     end
     return result.stdout
   end
+  local function git(arguments, options)
+    options = options or {}
+    options.name = 'git ' .. (options.name or arguments[1])
+    options.failure = options.failure or 'git ' .. arguments[1] .. ' failed'
+    local command = { 'git', '-c', 'http.followRedirects=false', '-c', 'fetch.fsckObjects=true' }
+    return run(vim.list_extend(command, arguments), options)
+  end
+  local function gpg(arguments, input, failure)
+    local command = {
+      'gpg', '--no-options', '--homedir', home, '--batch', '--no-tty', '--no-autostart',
+      '--no-auto-key-locate', '--no-auto-key-retrieve', '--no-auto-key-import', '--status-fd=1',
+    }
+    return run(vim.list_extend(command, arguments), { name = 'gpg', stdin = input, failure = failure })
+  end
+  return git, gpg
 end
 
 -- Release selection -----------------------------------------------------------
@@ -275,31 +293,55 @@ end
 -- Acquisition -----------------------------------------------------------------
 
 local function require_signers(path)
-  local stat = uv.fs_stat(path)
+  local stat = uv.fs_lstat(path)
   if not stat or stat.type ~= 'file' or stat.size == 0 then
-    fail('no trusted release signers; add the publisher\'s SSH signing key to %s', printable(path))
+    fail('no trusted release signers; add the publisher\'s armored OpenPGP public key to %s', printable(path))
   end
+  local keys = table.concat(vim.fn.readfile(path, 'b'), '\n')
+  if not keys:match('^%s*%-%-%-%-%-BEGIN PGP PUBLIC KEY BLOCK%-%-%-%-%-\r?\n')
+    or not keys:match('\n%-%-%-%-%-END PGP PUBLIC KEY BLOCK%-%-%-%-%-%s*$')
+    or keys:find('-----BEGIN PGP PRIVATE KEY BLOCK-----', 1, true) then
+    fail('expected armored OpenPGP public keys in %s', printable(path))
+  end
+  return keys
 end
 
-local function verify_tag(git, release, signers)
+local function verify_tag(git, gpg, release, keys, directory)
   local content = git({ 'cat-file', 'tag', release.object })
   local header = content:match('^(.-)\n\n') or ''
   -- The signed name prevents an older signed tag from being served as a newer one.
   if header:match('\ntag ([^\n]*)') ~= release.tag then
     fail('release tag %s was signed under another name', release.tag)
   end
-  if not content:find('\n-----BEGIN SSH SIGNATURE-----\n', 1, true) then
-    fail('release tag %s has no SSH signature', release.tag)
+  local split = content:find('\n-----BEGIN PGP SIGNATURE-----\n', 1, true)
+  if not split or not content:match('\n%-%-%-%-%-END PGP SIGNATURE%-%-%-%-%-\n?$')
+    or content:find('\n-----BEGIN SSH SIGNATURE-----', 1, true)
+    or content:find('\n-----BEGIN PGP SIGNATURE-----', split + 1, true) then
+    fail('release tag %s must have one OpenPGP signature', release.tag)
   end
-  -- Git chooses the verifier from the tag, so the other formats are disabled.
-  git({
-    '-c', 'gpg.openpgp.program=false',
-    '-c', 'gpg.x509.program=false',
-    '-c', 'gpg.ssh.program=ssh-keygen',
-    '-c', 'gpg.ssh.allowedSignersFile=' .. signers,
-    '-c', 'gpg.minTrustLevel=fully',
-    'verify-tag', release.object,
-  }, { name = 'verify-tag', failure = ('signature of %s is not trusted'):format(release.tag) })
+  -- The detached signature covers the exact tag bytes, including the final newline.
+  gpg({ '--import' }, keys, 'cannot import trusted release keys')
+  local signature = directory .. '/signature.asc'
+  vim.fn.writefile(vim.split(content:sub(split + 1), '\n', { plain = true }), signature, 'b')
+  local failure = ('signature of %s is not trusted'):format(release.tag)
+  local status = gpg({ '--verify', signature, '-' }, content:sub(1, split), failure)
+  -- GnuPG can report a valid signature with an expired or revoked signing key.
+  local good, valid = 0, 0
+  for line in vim.gsplit(status, '\n', { plain = true }) do
+    local code = line:match('^%[GNUPG:%] ([%u_]+)')
+    if code == 'GOODSIG' then
+      good = good + 1
+    elseif code == 'VALIDSIG' then
+      valid = valid + 1
+    elseif code == 'BADSIG' or code == 'ERRSIG' or code == 'EXPSIG' or code == 'EXPKEYSIG'
+      or code == 'REVKEYSIG' or code == 'KEYEXPIRED' or code == 'SIGEXPIRED'
+      or code == 'KEYREVOKED' or code == 'NO_PUBKEY' then
+      fail('%s', failure)
+    end
+  end
+  if good ~= 1 or valid ~= 1 then
+    fail('%s', failure)
+  end
 end
 
 local function fetch(git, source, release)
@@ -399,15 +441,15 @@ local function print_candidate(result, source, signers)
   say('  Commit:   %s', result.commit)
   say('  Source:   %s', printable(result.source))
   if source.remote then
-    say('  Trust:    SSH signature, checked after download against %s', printable(signers))
+    say('  Trust:    OpenPGP signature, checked after download against %s', printable(signers))
   else
     say('  Trust:    local repository chosen with --source; signatures are not checked')
   end
 end
 
 local function update(ctx, options, source, directory)
-  local git = open_git(directory, source)
-  local signers = ctx.config .. '/allowed_signers'
+  local git, gpg = open_tools(directory, source)
+  local signers = ctx.config .. '/release-keys.asc'
   local result = {
     status = 'no-releases',
     current = ctx.current,
@@ -432,9 +474,7 @@ local function update(ctx, options, source, directory)
     return
   end
 
-  if source.remote then
-    require_signers(signers)
-  end
+  local keys = source.remote and require_signers(signers)
   if not options.json then
     report(options, result)
     print_candidate(result, source, signers)
@@ -446,7 +486,7 @@ local function update(ctx, options, source, directory)
 
   fetch(git, source, release)
   if source.remote then
-    verify_tag(git, release, signers)
+    verify_tag(git, gpg, release, keys, directory)
   end
   local tree = directory .. '/tree'
   export(git, release.commit, tree)

@@ -313,13 +313,9 @@ Snapshots are fixed release tags, not the latest state of a branch, and need a t
 
 ### Trust a release
 
-Installing from GitHub needs Git 2.34 or later, `ssh-keygen` and a release tag signed with an SSH key that you trust. List trusted keys in `$XDG_CONFIG_HOME/tomori-vim/allowed_signers` (by default under `~/.config`), one per line:
+GitHub updates require Git 2.34 or later and GnuPG (`gpg`). Get the publisher’s ASCII-armored OpenPGP public key and verify its full fingerprint through an independent channel. Save the verified public key in `$XDG_CONFIG_HOME/tomori-vim/release-keys.asc` (default: `~/.config/tomori-vim/release-keys.asc`).
 
-```text
-SIGNER_NAME namespaces="git" KEY_TYPE PUBLIC_KEY
-```
-
-Get the public key from the publisher and confirm it through a channel other than the download itself. tomori.vim does not include a key, and this README does not list one. **Until you have a trusted key and a matching signed release exists, updates from GitHub are refused.** `--yes` does not change that.
+Only keys in this file can authorize an update. The updater does not use your personal keyring or accept SSH signatures. **Without a trusted key and a matching GPG-signed tag, installation stops even with `--yes`.**
 
 `--source` works offline and does not check signatures, because naming the directory means you trust it. The repository must contain a release tag:
 
@@ -357,10 +353,10 @@ The tests need ShellCheck, Git, GNU coreutils, findutils, sed, tar and gzip, and
 
 1. Set `lua/tomori/VERSION` to the new version without a `v`, such as `0.2.0` or `0.2.0-rc.1`. Build metadata (`+...`) is not accepted. The first prerelease label, in lowercase, determines the [channel](#release-channels) and [preview stage](#preview-stages); a version with any other label can be selected only with `--version`.
 2. Run `make test` and commit the change.
-3. Create an annotated tag with the same version and an SSH signature:
+3. Create an annotated tag with the same version and sign it with GPG:
 
    ```sh
-   git -c gpg.format=ssh -c user.signingKey=path/to/key.pub tag -s v0.2.0 -m 'tomori.vim 0.2.0'
+   git -c gpg.format=openpgp tag -s v0.2.0 -m 'tomori.vim 0.2.0'
    ```
 
 4. Test it from an older installation with `tomorivictl update --version 0.2.0 --source path/to/tomori.vim`. This does not test the signature.

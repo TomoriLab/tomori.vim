@@ -303,8 +303,9 @@ if (cd -- "$real" && sh scripts/installer/build.sh .) >"$scratch/output" 2>&1; t
 fi
 cmp "$scratch/expected/install.sh" "$real/install.sh" || fail "install.sh was replaced"
 cmp "$scratch/entry" "$other/install.sh" || fail "another install.sh was replaced"
-[ ! -e "$real/new" ] && [ ! -e "$real/install.sh.sha256" ] &&
-  [ ! -e "$real/installer/install.sh" ] || fail "a refused build left files"
+if [ -e "$real/new" ] || [ -e "$real/install.sh.sha256" ] || [ -e "$real/installer/install.sh" ]; then
+  fail "a refused build left files"
+fi
 (cd / && sh "$real/scripts/installer/build.sh") >"$scratch/output" 2>&1 ||
   fail "the default build failed"
 build "$real" "$real/dist" || fail "an earlier output was not replaced"

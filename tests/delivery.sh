@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests scripts/release and scripts/deploy offline. git and gh are fakes, so no
+# Tests scripts/release and scripts/deploy offline. git, gpg and gh are fakes, so no
 # repository, key, credential or network is used. The fake git records how the
 # signature is verified; it does not prove that Git accepts a real signature.
 set -eu
@@ -30,17 +30,32 @@ case "$*" in
   'cat-file -t tag-object') cat "$FAKE/type" ;;
   'rev-parse --verify HEAD^{commit}') echo head-commit ;;
   'cat-file tag tag-object') cat "$FAKE/object" ;;
-  *' verify-tag tag-object') printf '%s\n' "$@" >"$FAKE/verify.log"; echo 'signature output'; [ ! -e "$FAKE/untrusted" ] ;;
+  *' verify-tag --raw tag-object')
+    [ -f "$GNUPGHOME/imported" ] || exit 1
+    printf '%s\n' "$@" >"$FAKE/verify.log"
+    cat "$FAKE/status" >&2
+    [ ! -e "$FAKE/untrusted" ] ;;
   'diff --quiet HEAD --') [ ! -e "$FAKE/dirty" ] ;;
   'show HEAD:lua/tomori/VERSION') cat "$FAKE/version" ;;
   *) printf 'unexpected git command: %s\n' "$*" >&2; exit 99 ;;
 esac
 EOF
+cat >"$scratch/bin/gpg" <<'EOF'
+#!/bin/sh
+[ -d "$GNUPGHOME" ] || exit 1
+[ ! -e "$GNUPGHOME/imported" ] || exit 1
+case " $* " in
+  *' --import '*) cmp -s "$FAKE/signers" - || exit 1 ;;
+  *) exit 1 ;;
+esac
+[ ! -e "$FAKE/bad-key" ] || exit 1
+: >"$GNUPGHOME/imported"
+EOF
 cat >"$scratch/bin/gh" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" >"$FAKE/gh.log"
 EOF
-chmod +x "$scratch/bin/git" "$scratch/bin/gh"
+chmod +x "$scratch/bin/git" "$scratch/bin/gh" "$scratch/bin/gpg"
 
 fail() {
   printf 'FAIL: %s\n' "$1" >&2
@@ -56,9 +71,10 @@ release() {
   echo tag >"$scratch/type"
   printf '%s\n' "$@" >"$scratch/tags"
   printf '%s\n' "${tag#v}" >"$scratch/version"
-  echo 'release@example.invalid ssh-ed25519 placeholder' >"$signers"
+  printf '%s\n' '-----BEGIN PGP PUBLIC KEY BLOCK-----' 'placeholder' '-----END PGP PUBLIC KEY BLOCK-----' >"$signers"
+  printf '%s\n' '[GNUPG:] GOODSIG placeholder' '[GNUPG:] VALIDSIG placeholder' >"$scratch/status"
   printf '%s\n' 'object head-commit' 'type commit' "tag $tag" 'tagger T <t@example.invalid> 0 +0000' '' \
-    'Release' '-----BEGIN SSH SIGNATURE-----' 'placeholder' '-----END SSH SIGNATURE-----' >"$scratch/object"
+    'Release' '-----BEGIN PGP SIGNATURE-----' 'placeholder' '-----END PGP SIGNATURE-----' >"$scratch/object"
   rm -f "$dist/install.sh" "$dist/install.sh.sha256"
   printf '#!/bin/sh\necho installer\n' >"$dist/install.sh"
   (cd -- "$dist" && sha256sum install.sh >install.sh.sha256)
@@ -91,8 +107,7 @@ prints() {
 # Channels and downgrades
 release v1.10.0 v1.9.0 v2.0.0-rc.1 v3 vendor
 prints stable
-for option in gpg.openpgp.program=false gpg.x509.program=false gpg.ssh.program=ssh-keygen \
-  "gpg.ssh.allowedSignersFile=$signers" gpg.minTrustLevel=fully; do
+for option in gpg.openpgp.program=gpg gpg.x509.program=false gpg.ssh.program=false; do
   grep -qxF -- "$option" "$scratch/verify.log" || fail "verify-tag lacks $option"
 done
 for stage in alpha beta.2 rc.1 preview; do
@@ -128,8 +143,18 @@ release v1.0.0
 sed -i 's/^object .*/object other-commit/' "$scratch/object"
 refuses 'does not name v1.0.0 at HEAD' release/verify "$tag" "$signers"
 release v1.0.0
-sed -i '/SSH SIGNATURE/d' "$scratch/object"
-refuses 'no SSH signature' release/verify "$tag" "$signers"
+sed -i '/PGP SIGNATURE/d' "$scratch/object"
+refuses 'no OpenPGP signature' release/verify "$tag" "$signers"
+release v1.0.0
+sed -i 's/PGP SIGNATURE/SSH SIGNATURE/g' "$scratch/object"
+refuses 'no OpenPGP signature' release/verify "$tag" "$signers"
+release v1.0.0
+for result in EXPKEYSIG EXPSIG REVKEYSIG BADSIG ERRSIG NO_PUBKEY; do
+  printf '[GNUPG:] %s placeholder\n[GNUPG:] VALIDSIG placeholder\n' "$result" >"$scratch/status"
+  refuses 'is not trusted' release/verify "$tag" "$signers"
+done
+: >"$scratch/status"
+refuses 'is not trusted' release/verify "$tag" "$signers"
 release v1.0.0
 : >"$scratch/untrusted"
 refuses 'is not trusted' release/verify "$tag" "$signers"
@@ -143,7 +168,7 @@ release v1.0.0
 echo true >"$scratch/shallow"
 refuses 'full checkout' release/verify "$tag" "$signers"
 
-# Allowed signers
+# OpenPGP trust anchors
 release v1.0.0
 refuses 'must be absolute' release/verify "$tag" signers
 refuses 'outside the checkout' release/verify "$tag" "$root/lua/tomori/VERSION"
@@ -151,6 +176,12 @@ ln -s "$signers" "$scratch/link"
 refuses 'not a regular file' release/verify "$tag" "$scratch/link"
 : >"$signers"
 refuses 'empty' release/verify "$tag" "$signers"
+echo 'ssh-ed25519 placeholder' >"$signers"
+refuses 'armored OpenPGP public keys' release/verify "$tag" "$signers"
+release v1.0.0
+: >"$scratch/bad-key"
+refuses 'cannot import' release/verify "$tag" "$signers"
+rm "$scratch/bad-key"
 
 # Artifacts
 release v1.0.0

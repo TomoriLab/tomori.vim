@@ -80,7 +80,7 @@ while [ "$#" -gt 0 ]; do
   --accept-terms) accept_terms=1 ;;
   --accept-license) accept_license=1 ;;
   --profile | --languages)
-    [ "$#" -gt 0 ] && [ -n "$1" ] || usage_error "$option needs a value"
+    [ -n "${1:-}" ] || usage_error "$option needs a value"
     if [ "$option" = --profile ]; then profile=$1; else languages=$1; fi
     shift
     ;;
@@ -128,7 +128,9 @@ if [ -n "$install_deps" ]; then
   case $mode in
   dry-run) dependencies dry-run "$languages" ;;
   '')
-    [ -t 0 ] && [ -t 1 ] || usage_error '--install-deps needs a terminal for input and output'
+    if [ ! -t 0 ] || [ ! -t 1 ]; then
+      usage_error '--install-deps needs a terminal for input and output'
+    fi
     dependencies install "$languages"
     ;;
   *) usage_error "$exclusive" ;;

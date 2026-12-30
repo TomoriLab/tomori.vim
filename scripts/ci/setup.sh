@@ -21,7 +21,9 @@ if [ "${1:-}" = shellcheck ]; then
   fi
   printf 'ShellCheck %s\n' "$version"
 fi
-[ "$#" -eq 1 ] && [ "$1" = neovim ] || die 'usage: setup.sh [shellcheck] neovim'
+if [ "$#" -ne 1 ] || [ "$1" != neovim ]; then
+  die 'usage: setup.sh [shellcheck] neovim'
+fi
 
 tools=$RUNNER_TEMP/tools
 mkdir -- "$tools"

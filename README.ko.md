@@ -315,13 +315,9 @@ tomorivictl update --channel preview --stage rc --check
 
 ### 릴리스 신뢰 설정
 
-GitHub에서 설치하려면 Git 2.34 이상과 `ssh-keygen`이 있어야 하고, 릴리스 태그가 신뢰하는 SSH 키로 서명되어 있어야 합니다. 신뢰하는 키는 `$XDG_CONFIG_HOME/tomori-vim/allowed_signers`(기본 위치는 `~/.config` 아래)에 한 줄에 하나씩 적습니다.
+GitHub에서 업데이트하려면 Git 2.34 이상과 GnuPG(`gpg`)가 필요합니다. 배포자에게서 ASCII 형식으로 내보낸 OpenPGP 공개 키를 받고, 별도 경로로 키 지문 전체를 대조합니다. 확인한 공개 키를 `$XDG_CONFIG_HOME/tomori-vim/release-keys.asc`에 저장합니다. 기본 경로는 `~/.config/tomori-vim/release-keys.asc`입니다.
 
-```text
-SIGNER_NAME namespaces="git" KEY_TYPE PUBLIC_KEY
-```
-
-공개 키는 배포자에게서 받고, 다운로드와 다른 경로로 진위를 확인하십시오. tomori.vim에는 키가 들어 있지 않으며 이 README에도 키를 싣지 않았습니다. **신뢰하는 키와 그 키로 서명한 릴리스가 모두 있어야 GitHub에서 업데이트할 수 있습니다.** `--yes`를 써도 마찬가지입니다.
+이 파일에 있는 키만 신뢰합니다. 개인 키링이나 SSH 서명은 사용하지 않습니다. **신뢰하는 키가 없거나 태그의 GPG 서명이 일치하지 않으면 `--yes`를 지정해도 설치가 중단됩니다.**
 
 `--source`는 네트워크 없이 작동합니다. 디렉터리를 직접 지정하면 그 저장소를 신뢰하는 것으로 보고 서명을 검증하지 않습니다. 저장소에는 릴리스 태그가 있어야 합니다.
 
@@ -359,10 +355,10 @@ make test
 
 1. `lua/tomori/VERSION`을 새 버전으로 바꿉니다. `0.2.0`이나 `0.2.0-rc.1`처럼 `v` 없이 적습니다. 빌드 메타데이터(`+...`)는 사용할 수 없습니다. 소문자로 쓴 사전 릴리스의 첫 식별자가 [채널](#릴리스-채널)과 [프리뷰 단계](#프리뷰-단계)를 결정하며, 표에 없는 식별자를 쓴 버전은 `--version`으로만 선택할 수 있습니다.
 2. `make test`를 실행하고 변경을 커밋합니다.
-3. 같은 버전으로 SSH 서명이 있는 주석 태그(annotated tag)를 만듭니다.
+3. 같은 버전의 주석 태그를 만들고 GPG로 서명합니다.
 
    ```sh
-   git -c gpg.format=ssh -c user.signingKey=path/to/key.pub tag -s v0.2.0 -m 'tomori.vim 0.2.0'
+   git -c gpg.format=openpgp tag -s v0.2.0 -m 'tomori.vim 0.2.0'
    ```
 
 4. 이전 버전이 설치된 환경에서 `tomorivictl update --version 0.2.0 --source path/to/tomori.vim`으로 시험합니다. 이 방법으로는 서명을 시험할 수 없습니다.

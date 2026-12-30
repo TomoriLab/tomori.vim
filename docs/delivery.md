@@ -2,7 +2,7 @@
 
 This runbook is for maintainers who publish tomori.vim releases and the installer at `https://neovim.tomori.dev/install.sh`. To prepare and sign a tag, follow [Publish a release](../README.md#publish-a-release) first.
 
-**Status:** the workflows have not run on GitHub, and the website is not live. Local tests cover the scripts with stand-ins; they do not cover hosted runners, environments or Pages. The GitHub settings below also still need to be checked in the repository.
+Before the first deployment, verify the repository settings below. A passing branch build does not verify the release tag or configure Pages.
 
 ## What runs
 
@@ -18,16 +18,10 @@ The scripts are grouped by purpose: `scripts/installer` builds the single file, 
 ## Set up GitHub once
 
 1. **Workflow files.** Merge them into the default branch; GitHub needs `release.yml` there before it can be started by hand. The release tag must contain them too.
-2. **Signers.** Create the repository **variable** `TOMORI_ALLOWED_SIGNERS`, not a secret. It holds public keys in the allowed signers format, one per line:
-
-   ```text
-   SIGNER_NAME namespaces="git" KEY_TYPE PUBLIC_KEY
-   ```
-
-   To load it from a file kept outside the checkout:
+2. **Signers.** Verify the full fingerprint of each authorized release key independently. Export only those OpenPGP public keys in ASCII armor. Store the export outside the checkout and load it into the repository variable `TOMORI_GPG_PUBLIC_KEYS`:
 
    ```sh
-   gh variable set TOMORI_ALLOWED_SIGNERS < path/to/allowed_signers
+   gh variable set TOMORI_GPG_PUBLIC_KEYS < /path/to/release-keys.asc
    ```
 
    Never put a private key in the variable, a secret or the repository. Tags are signed on the maintainer's computer. Anyone who can change this variable can change which signatures the workflow trusts, so limit who can administer the repository.
@@ -78,7 +72,7 @@ This shows that the website and the release serve the same undamaged file. It do
 
 - **Publishing succeeded but the deployment failed:** start the workflow again on the same tag with only `-f deploy_pages=true`. An existing release is never overwritten, so selecting `publish_release` again fails.
 - **A published release is faulty:** publish a higher version. Do not move the tag or replace the release files. An older stable tag cannot be deployed again.
-- **The signing key may be compromised:** remove it from `TOMORI_ALLOWED_SIGNERS`, stop approving runs and tell users to remove it from their own `allowed_signers` file. Changing the variable does not affect users' files.
+- **The signing key may be compromised:** remove it from `TOMORI_GPG_PUBLIC_KEYS`, stop approving runs and tell users to remove it from their own `release-keys.asc` file. Changing the variable does not affect users' files.
 
 ## Build locally
 

@@ -44,7 +44,7 @@ jobs:
       - name: Verify the signed tag
         id: tag
         env:
-          TOMORI_ALLOWED_SIGNERS: ${{ vars.TOMORI_ALLOWED_SIGNERS }}
+          TOMORI_GPG_PUBLIC_KEYS: ${{ vars.TOMORI_GPG_PUBLIC_KEYS }}
           DEPLOY_PAGES: ${{ inputs.deploy_pages }}
         run: sh scripts/ci/verify_tag.sh
 
