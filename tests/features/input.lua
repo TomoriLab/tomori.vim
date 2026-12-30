@@ -1,0 +1,45 @@
+local function type_keys(keys)
+  vim.api.nvim_feedkeys(vim.keycode(keys), 'xt', false)
+end
+
+vim.cmd.edit('input.txt')
+local first = vim.api.nvim_get_current_buf()
+local default = vim.go.iminsert
+assert(vim.bo.keymap == '' and vim.bo.iminsert == 0)
+vim.bo.imsearch = 0
+type_keys('<leader>uk')
+assert(vim.bo.keymap == 'korean' and vim.bo.iminsert == 1)
+assert(vim.bo.imsearch == 0)
+assert(require('tomori.ui.statusline').render():find(' 한', 1, true))
+type_keys('igksrmf<C-^> abc<C-^> gksrmf<Esc>')
+assert(vim.api.nvim_get_current_line() == '한글 abc 한글')
+assert(vim.go.iminsert == default)
+vim.cmd.write()
+vim.cmd.edit('second.txt')
+assert(vim.bo.keymap == '' and vim.bo.iminsert == 0)
+type_keys('iabc<Esc>')
+assert(vim.api.nvim_get_current_line() == 'abc')
+vim.cmd.write()
+vim.cmd.buffer(first)
+assert(vim.bo.iminsert == 1)
+vim.cmd.TomoriHangul()
+assert(vim.bo.iminsert == 0)
+assert(not require('tomori.ui.statusline').render():find(' 한', 1, true))
+type_keys('A 日本語 中文 한글 abc<Esc>')
+vim.cmd.write()
+vim.cmd.edit()
+assert(vim.api.nvim_get_current_line() == '한글 abc 한글 日本語 中文 한글 abc')
+
+vim.cmd.enew()
+vim.keymap.set('l', 'a', 'α', { buffer = true })
+vim.cmd.TomoriHangul()
+assert(vim.bo.keymap == '' and vim.fn.maparg('a', 'l') == 'α')
+vim.bo.buftype = 'nofile'
+vim.keymap.del('l', 'a', { buffer = true })
+vim.cmd.TomoriHangul()
+assert(vim.bo.keymap == '')
+
+vim.bo.buftype = ''
+vim.keymap.set('i', '<C-^>', 'custom', { buffer = true })
+vim.cmd.TomoriHangul()
+assert(vim.bo.keymap == 'korean' and vim.fn.maparg('<C-^>', 'i') == 'custom')

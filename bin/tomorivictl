@@ -1,0 +1,143 @@
+#!/bin/sh
+# tomori.vim launcher. Installed by install.sh; local edits block later updates.
+set -eu
+unset CDPATH
+
+die() {
+  printf 'tomorivictl: %s\n' "$1" >&2
+  exit "${2:-1}"
+}
+
+usage() {
+  cat <<'EOF'
+Usage: tomorivictl [NVIM_ARGUMENT...]
+       tomorivictl COMMAND [OPTION...]
+
+Start tomori.vim, passing all arguments to Neovim. A command is recognized only
+as the first argument; "tomorivictl -- config" opens a file named "config".
+
+Commands:
+  version   Print the active version and build; --json for scripts.
+  status    Show installed releases and paths.
+  doctor    Check the installation.
+  config    Open the settings screen.
+  plugins   Open the plugin manager.
+  secrets   Open the API key manager.
+  ai        Open the AI completion controls for the current directory.
+  channel   Show or save the update channel.
+  update    Download, verify and install a newer release after confirmation.
+  rollback  Switch to the previous release.
+  help      Show this help.
+
+  --version and --help (or -h), given alone, are the same as version and help.
+
+Channel commands; both accept --json:
+  channel [get]        Print the saved channel.
+  channel set NAME [STAGE]
+                       Save stable, preview or snapshot; nothing is downloaded.
+
+  stable               Final releases only (default).
+  preview [STAGE]      Also prereleases of at least this stage:
+                         alpha   alpha, beta, rc and preview releases (default)
+                         beta    beta and rc releases
+                         rc      rc releases
+  snapshot             Also snapshot releases.
+
+  The old channel name "beta" means preview alpha. Use "preview beta" for beta
+  and rc releases.
+
+Options of "update":
+  --check              Report the available version; install nothing.
+  --yes                Install without asking for confirmation.
+  --json               Print one JSON object; needs --check or --yes.
+  --channel NAME       Use stable, preview or snapshot for this run only.
+  --stage STAGE        Use this preview stage for this run only.
+  --version VERSION    Select one exact version; excludes --channel and --stage.
+  --commit ID          Require this full commit ID.
+  --source DIRECTORY   Use a trusted local Git repository.
+EOF
+}
+
+data_home=${XDG_DATA_HOME:-${HOME:?HOME is not set}/.local/share}
+case $data_home in
+  /*) ;;
+  *) die 'XDG_DATA_HOME must be an absolute path' ;;
+esac
+root=$data_home/tomori-vim
+
+manage() {
+  [ -f "$root/manager.lua" ] || die "no installation found in $root"
+  export NVIM_LOG_FILE=/dev/null
+  exec nvim -n -i NONE -u NONE -l "$root/manager.lua" "$@"
+}
+
+# With other arguments, these options still belong to Neovim.
+if [ "$#" -eq 1 ]; then
+  case $1 in
+    --version) manage version ;;
+    -h | --help) usage; exit 0 ;;
+  esac
+fi
+
+# Earlier releases required a "self" prefix. Installed managers and scripts still
+# use it, so it remains an alias; only this form rejects unknown commands.
+prefixed=
+if [ "${1-}" = self ]; then
+  prefixed=1
+  shift
+  [ "$#" -gt 0 ] || set -- help
+  case $1 in
+    -h | --help) shift; set -- help "$@" ;;
+  esac
+fi
+
+case ${1-} in
+  version | channel | update) manage "$@" ;;
+  status | doctor | rollback | config | plugins | secrets | ai | help)
+    [ "$#" -eq 1 ] ||
+      die "$1 takes no arguments; to open a file named \"$1\", use \"tomorivictl -- $1\"" 2
+    ;;
+  *) [ -z "$prefixed" ] || die "unknown command: ${1-}; see \"tomorivictl help\"" 2 ;;
+esac
+
+case ${1-} in
+  help) usage; exit 0 ;;
+  status | doctor | rollback) manage "$1" ;;
+  config) set -- -c Settings ;;
+  plugins) set -- -c TomoriPlugins ;;
+  secrets) set -- -c TomoriSecrets ;;
+  ai) set -- -c TomoriCompletion ;;
+esac
+
+# Resolving the link once keeps a running editor on one release during updates.
+release=$(cd -P -- "$root/current" 2>/dev/null && pwd -P) ||
+  die "no active release in $root; run install.sh, and check XDG_DATA_HOME"
+[ -f "$release/init.lua" ] || die "release is incomplete: $release"
+
+export NVIM_APPNAME=tomori-vim
+# A colon separates PATH entries and cannot be escaped.
+append_path() {
+  case $1 in *:*) return ;; /*) ;; *) return ;; esac
+  case ":${PATH-}:" in *":$1:"*) return ;; esac
+  # shellcheck disable=SC2123 # The search path is extended on purpose.
+  PATH=${PATH:+$PATH:}$1
+}
+
+# Setup installs choco-pi in ~/.local/bin and some language tools privately. Only
+# the editor process gets these directories, after the user's PATH, so other
+# installed versions keep precedence. A private directory reached through a link
+# inside the installation was not made by setup.
+if [ -n "${HOME-}" ] && [ -f "$HOME/.local/bin/choco-pi" ] && [ -x "$HOME/.local/bin/choco-pi" ]; then
+  append_path "$HOME/.local/bin"
+fi
+physical=$(cd -P -- "$root" && pwd -P)
+marker=$physical/toolchain/.tomori-toolchain
+if [ ! -L "$physical/toolchain" ] && [ ! -L "$marker" ] && [ -f "$marker" ] &&
+  printf '%s\n' 'tomori.vim toolchain 1' | cmp -s - "$marker"; then
+  for tools in toolchain/venv/bin toolchain/node_modules/.bin; do
+    [ "$(cd -P -- "$root/$tools" 2>/dev/null && pwd -P)" = "$physical/$tools" ] || continue
+    append_path "$physical/$tools"
+  done
+fi
+export PATH
+exec nvim -u "$release/init.lua" "$@"

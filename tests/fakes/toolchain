@@ -1,0 +1,61 @@
+#!/bin/sh
+# Stands in for every program that installer/provision.sh runs in tests/toolchain.sh.
+# Calls are logged below TOMORI_TEST_BOX, which also holds the simulated system.
+set -eu
+box=$TOMORI_TEST_BOX
+name=${0##*/}
+case $name in id) cat "$box/uid"; exit ;; esac
+printf '%s %s\n' "$name" "$*" >>"$box/calls.log"
+
+provide() {
+  mkdir -p "${1%/*}"
+  ln -sf "$box/fake" "$1"
+}
+
+if [ -e "$box/fail.$name" ]; then exit 9; fi
+# Ctrl+C in a terminal reaches the whole process group.
+if [ -e "$box/interrupt.$name" ]; then
+  kill -INT 0
+  sleep 5
+fi
+case $name in
+sudo)
+  # Programs with elevated privileges must not inherit the user's PATH.
+  [ "$PATH" = /usr/sbin:/usr/bin:/sbin:/bin ] || echo "sudo: unsafe PATH" >>"$box/calls.log"
+  [ "$1" = -- ] || exit 97
+  shift
+  case $1 in "$box"/usr/bin/*) exec "$@" ;; *) exit 97 ;; esac
+  ;;
+apt-get | dnf | pacman)
+  for package; do :; done
+  [ ! -e "$box/unavailable.${package##*/}" ] || exit 100
+  case $package in
+  clangd | clang | clang-tools-extra) provide "$box/bin/clangd" ;;
+  gopls | */gopls) provide "$box/bin/gopls" ;;
+  rust-analyzer | npm) provide "$box/bin/$package" ;;
+  libsecret*) provide "$box/usr/bin/secret-tool" ;;
+  glib2 | libglib2.0-bin) provide "$box/usr/bin/gdbus" ;;
+  zenity) provide "$box/usr/bin/zenity" ;;
+  python*)
+    provide "$box/usr/bin/python3.99"
+    ln -sf python3.99 "$box/usr/bin/python3"
+    mkdir -p "$box/usr/lib/python3.99/ensurepip"
+    : >"$box/usr/lib/python3.99/ensurepip/__init__.py"
+    ;;
+  esac
+  ;;
+python3) for venv; do :; done; provide "$venv/bin/python" ;;
+python)
+  case " $* " in *' ty '*) provide "${0%/*}/ty" ;; esac
+  case " $* " in *' ruff '*) provide "${0%/*}/ruff" ;; esac
+  ;;
+npm)
+  [ "$1 $2" = 'install --prefix' ] || exit 97
+  provide "$3/node_modules/.bin/typescript-language-server"
+  provide "$3/node_modules/.bin/tsserver"
+  ;;
+rustup) provide "$RUSTUP_HOME/toolchains/stable-test/bin/rust-analyzer" ;;
+swiftly) provide "${0%/*}/sourcekit-lsp" ;;
+nvim) ;;
+*) echo "unexpected $name" >>"$box/calls.log"; exit 97 ;;
+esac

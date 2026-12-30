@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stands in for every external tool. Calls are logged so that a test can prove
+# which tools ran and which did not.
+name=${0##*/}
+printf '%s %s\n' "$name" "$*" >>"$TOMORI_TEST_LOG"
+
+case $name in
+  ruff)
+    [ "${1-}" = format ] || exit 2
+    [ -z "${TOMORI_TEST_RUFF_FAIL-}" ] || { echo 'simulated failure' >&2; exit 2; }
+    printf '# formatted\n'
+    cat
+    ;;
+  choco-pi) exec sleep 30 ;;
+  *) echo "unexpected external call: $name" >&2; exit 97 ;;
+esac

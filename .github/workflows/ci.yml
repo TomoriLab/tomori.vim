@@ -1,0 +1,38 @@
+# Checks every change and builds the single-file installer. The release workflow
+# calls this file too, so a release passes the same checks.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check runner ShellCheck and install Neovim
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci/setup.sh shellcheck neovim
+      - name: Test
+        run: make test
+      - name: Build the installer
+        run: make web-installer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            dist/install.sh
+            dist/install.sh.sha256
+          if-no-files-found: error

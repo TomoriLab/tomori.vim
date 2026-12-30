@@ -1,0 +1,142 @@
+# Started by hand on a signed v* tag. Without a selected option it only verifies
+# the tag, runs the checks and builds the installer.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish a GitHub release
+        type: boolean
+        default: false
+      deploy_pages:
+        description: Deploy a published stable release to neovim.tomori.dev
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Checkouts use the commit instead of the tag name, because actions/checkout can
+# replace an annotated tag with a plain one when it is given the name.
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      channel: ${{ steps.tag.outputs.channel }}
+      tag_object: ${{ steps.tag.outputs.tag_object }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Neovim
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci/setup.sh neovim
+      - name: Verify the signed tag
+        id: tag
+        env:
+          TOMORI_ALLOWED_SIGNERS: ${{ vars.TOMORI_ALLOWED_SIGNERS }}
+          DEPLOY_PAGES: ${{ inputs.deploy_pages }}
+        run: sh scripts/ci/verify_tag.sh
+
+  checks:
+    needs: verify
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [verify, checks]
+    if: ${{ inputs.publish_release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: installer
+          path: ${{ runner.temp }}/dist
+      - name: Install Neovim
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci/setup.sh neovim
+      - name: Check that the tag is unchanged
+        env:
+          TAG_OBJECT: ${{ needs.verify.outputs.tag_object }}
+        run: sh scripts/ci/check_tag.sh "$TAG_OBJECT"
+      - name: Publish the release
+        env:
+          CHANNEL: ${{ needs.verify.outputs.channel }}
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          sh scripts/release/publish.sh
+          "$GITHUB_REF_NAME" "$CHANNEL" "$RUNNER_TEMP/dist"
+
+  # A failed publication stops the website. An unselected one does not, so a
+  # release published earlier can be deployed. The site is assembled here, after
+  # the approval, so that a newer release stops an outdated deployment.
+  pages:
+    needs: [verify, checks, publish]
+    if: >-
+      ${{ !cancelled() && inputs.deploy_pages &&
+      needs.verify.result == 'success' && needs.checks.result == 'success' &&
+      (needs.publish.result == 'success' ||
+      (!inputs.publish_release && needs.publish.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: installer
+          path: ${{ runner.temp }}/dist
+      - name: Install Neovim
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci/setup.sh neovim
+      - name: Check that the tag is unchanged
+        env:
+          TAG_OBJECT: ${{ needs.verify.outputs.tag_object }}
+        run: sh scripts/ci/check_tag.sh "$TAG_OBJECT"
+      - name: Compare with the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci/check_release.sh "$RUNNER_TEMP/dist"
+      - name: Assemble the website
+        env:
+          CHANNEL: ${{ needs.verify.outputs.channel }}
+        run: >-
+          sh scripts/deploy/pages.sh
+          "$GITHUB_REF_NAME" "$CHANNEL" "$RUNNER_TEMP/dist" "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/site
+      - uses: actions/deploy-pages@v4
+        id: deployment

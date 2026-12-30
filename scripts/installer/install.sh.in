@@ -1,0 +1,158 @@
+#!/bin/sh
+{
+# Public installer for tomori.vim, in one file. scripts/installer/build.sh generates it.
+#
+#   curl -fsSL https://neovim.tomori.dev/install.sh | sh
+#   curl -fsSL https://neovim.tomori.dev/install.sh | sh -s -- --dry-run
+#   sh install.sh [OPTION...]
+#   sh install.sh --verify
+#
+# It verifies the archive at the end of this file, unpacks it into a private
+# temporary directory, verifies every unpacked file, runs the install.sh of the
+# archive with the given options, and removes the directory again. With --verify,
+# it stops before that. These checks find damage; to check this script itself,
+# compare it with the published install.sh.sha256.
+#
+# This wrapper downloads nothing. The setup that it starts can download tools for
+# the selected components, but only after confirmation.
+#
+# The brace above closes on the last line. The shell must read the whole script
+# before it runs any of it, so an interrupted download is only a syntax error.
+set -eu
+
+payload_sha256='@PAYLOAD_SHA256@'
+workspace=
+
+die() {
+  printf 'tomori.vim installer: %s\n' "$1" >&2
+  exit 1
+}
+
+# shellcheck disable=SC2329 # The EXIT trap calls this function.
+cleanup() {
+  status=$?
+  trap - EXIT
+  trap '' HUP INT TERM
+  [ -z "$workspace" ] || rm -rf -- "$workspace" ||
+    printf 'tomori.vim installer: could not remove %s\n' "$workspace" >&2
+  exit "$status"
+}
+
+# Only these modes never ask a question. The value of an option is not a mode.
+needs_terminal() {
+  value=
+  for argument in "$@"; do
+    if [ -n "$value" ]; then
+      value=
+      continue
+    fi
+    case $argument in
+    --profile | --languages) value=1 ;;
+    --check | --dry-run | --non-interactive | -h | --help) return 1 ;;
+    esac
+  done
+}
+
+# Comparing complete lists finds changed, missing and additional files alike.
+verify_files() (
+  cd -- "$1" || exit 1
+  other=$(find . ! -type d \( ! -type f -o -links +1 \)) || exit 1
+  [ -z "$other" ] || exit 1
+  # shellcheck disable=SC2086 # The command can include an option.
+  actual=$(find . -type f ! -path ./SHA256SUMS -exec $sha256 {} + | LC_ALL=C sort)
+  [ -n "$actual" ] && [ "$actual" = "$(cat SHA256SUMS)" ]
+)
+
+write_payload() {
+  base64 -d <<'TOMORI_PAYLOAD'
+@PAYLOAD_BASE64@
+TOMORI_PAYLOAD
+}
+
+verify=
+for argument in "$@"; do
+  [ "$argument" = --verify ] || continue
+  if [ "$#" -ne 1 ]; then
+    echo 'tomori.vim installer: --verify cannot be combined with other options' >&2
+    exit 2
+  fi
+  verify=1
+done
+
+# In a pipe, standard input is this script and must never answer a question.
+input=/dev/null
+if [ -z "$verify" ] && needs_terminal "$@"; then
+  if [ -t 0 ]; then
+    input=
+  elif (: <>/dev/tty) 2>/dev/null; then
+    input=/dev/tty
+  else
+    die 'setup needs a terminal; use --non-interactive, --check, --dry-run or --help without one'
+  fi
+fi
+
+for tool in mktemp base64 tar gzip find sort; do
+  command -v "$tool" >/dev/null 2>&1 || die "required command not found: $tool"
+done
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256=sha256sum
+elif command -v shasum >/dev/null 2>&1; then
+  sha256='shasum -a 256'
+else
+  die 'required command not found: sha256sum or shasum'
+fi
+
+# GNU tar can take options, including commands to run, from this variable.
+unset TAR_OPTIONS
+
+# The shell handles a signal after the running command ends. The files therefore
+# stay in place until install.sh has stopped.
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+temporary=${TMPDIR:-/tmp}
+case $temporary in
+/*) ;;
+*) die 'TMPDIR must be an absolute path' ;;
+esac
+workspace=$(mktemp -d "$temporary/tomori-vim-installer.XXXXXX") ||
+  die "cannot create a temporary directory in $temporary"
+
+write_payload >"$workspace/payload.tar.gz" || die 'cannot decode the embedded archive'
+actual=$($sha256 <"$workspace/payload.tar.gz") || die 'cannot check the embedded archive'
+[ "${actual%% *}" = "$payload_sha256" ] ||
+  die 'the embedded archive has the wrong SHA-256 checksum; download the installer again'
+
+mkdir "$workspace/source"
+tar -xzof "$workspace/payload.tar.gz" -C "$workspace/source" ||
+  die 'cannot unpack the embedded archive'
+verify_files "$workspace/source" ||
+  die 'the unpacked files do not match their SHA-256 checksums; download the installer again'
+
+if [ -n "$verify" ]; then
+  echo 'All embedded files match their SHA-256 checksums. Nothing was installed.'
+  exit 0
+fi
+
+# Naming the shell keeps this working where temporary files cannot be executed.
+set -- "$workspace/source/install.sh" "$@"
+result=0
+if [ -n "$input" ]; then
+  sh "$@" <>"$input" || result=$?
+else
+  sh "$@" || result=$?
+fi
+case $* in
+*'/source/install.sh --help' | *'/source/install.sh -h')
+  cat <<'EOF'
+
+The public single-file installer has one more option, which must be used alone:
+  --verify           Check its embedded files against their SHA-256 checksums,
+                     then stop; install nothing. Needs no terminal or Neovim.
+EOF
+  ;;
+esac
+exit "$result"
+}

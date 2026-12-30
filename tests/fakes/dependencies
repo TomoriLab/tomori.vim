@@ -1,0 +1,60 @@
+#!/bin/sh
+# Stands in for Neovim, sudo, id and the package managers in tests/dependencies.sh.
+# Calls are logged below TOMORI_TEST_BOX, which also holds the simulated system.
+set -eu
+box=$TOMORI_TEST_BOX
+system=$box/system
+name=${0##*/}
+
+setting() { cat "$box/$1"; }
+
+# Programs with elevated privileges must not inherit the user's PATH.
+privileged() {
+  printf '%s %s\n' "$name" "$*" >>"$box/calls.log"
+  [ "$PATH" = "$system/path" ] || echo "$name: unsafe PATH" >>"$box/calls.log"
+  [ -t 0 ] || echo "$name: no terminal" >>"$box/calls.log"
+  PATH=/usr/bin:/bin
+}
+
+case $name in
+nvim)
+  if [ "$*" = --version ]; then
+    printf '%s\nBuild type: Release\n' "$(cat "$box/nvim.version")"
+    exit
+  fi
+  case $* in
+  *installer/manager.lua*)
+    call=$*
+    echo "manager ${call##*manager.lua }" >>"$box/nvim.log"
+    ;;
+  *installer/tui.lua) echo screens >>"$box/nvim.log"; exit "$(setting screens.status)" ;;
+  *) echo "unexpected: $*" >>"$box/nvim.log"; exit 97 ;;
+  esac
+  ;;
+id) setting uid ;;
+sudo)
+  user_path=$PATH
+  privileged "$@"
+  [ "$1" = -- ] || exit 97
+  case $2 in
+  "$system"/usr/bin/*) ;;
+  *) exit 97 ;;
+  esac
+  shift
+  PATH=$user_path exec "$@"
+  ;;
+apt-get | dnf | pacman)
+  privileged "$@"
+  for package; do
+    case $package in
+    neovim) tool=nvim; cp "$box/packaged.version" "$box/nvim.version" ;;
+    ripgrep) tool=rg ;;
+    git) tool=git ;;
+    *) continue ;;
+    esac
+    [ -e "$box/no install" ] || ln -sf "$box/fake" "$box/bin/$tool"
+  done
+  exit "$(setting manager.status)"
+  ;;
+*) echo "unexpected $name $*" >>"$box/calls.log"; exit 97 ;;
+esac
