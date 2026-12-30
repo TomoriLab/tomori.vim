@@ -91,6 +91,7 @@ sandbox() {
   echo 1000 >"$box/uid"
   echo 2.55.0 >"$box/git.version"
   echo x86_64 >"$box/machine"
+  echo Linux >"$box/kernel"
   : >"$box/glibc"
   echo "$commit" >"$box/fetched"
   echo "$commit" >"$box/head"
@@ -133,10 +134,11 @@ case $name in
 id) cat "$box/uid"; exit ;;
 getconf) [ -e "$box/glibc" ]; exit ;;
 uname)
-  if [ "$1" = -s ]; then echo Linux; else cat "$box/machine"; fi
+  if [ "$1" = -s ]; then cat "$box/kernel"; else cat "$box/machine"; fi
   exit
   ;;
-sha256sum)
+sha256sum | shasum)
+  [ "$name $*" = 'sha256sum ' ] || [ "$name $*" = 'shasum -a 256' ] || exit 97
   # Only the approved fixture has the known checksum.
   if [ "$(cat)" = "$(cat "$box/upstream")" ]; then echo "$pinned  -"; else echo "0000  -"; fi
   exit
@@ -352,6 +354,40 @@ expect 1 HOME=relative /bin/sh "$root/installer/agent.sh" --dry-run
 shows 'HOME must be'
 untouched
 pass 'root, an unsuitable system and missing programs are refused before the prompt'
+
+# macOS has no glibc, and older releases have no sha256sum.
+apple_silicon() {
+  sandbox
+  echo Darwin >"$box/kernel"
+  echo arm64 >"$box/machine"
+  rm "$box/glibc" "$box/bin/sha256sum"
+  ln -s "$box/fake" "$box/bin/shasum"
+}
+apple_silicon
+agent 0 --dry-run
+shows "$sha256"
+untouched
+terminal 0 no
+untouched
+terminal 0 install
+shows 'choco-pi is installed:'
+called "upstream --source $url --rev $commit"
+apple_silicon
+echo '# changed' >>"$box/served"
+terminal 1 install
+shows 'does not match its known SHA-256'
+not_run
+apple_silicon
+rm "$box/bin/shasum"
+terminal 1 -
+shows 'missing: shasum.'
+untouched
+apple_silicon
+echo x86_64 >"$box/machine"
+terminal 1 -
+shows Rosetta
+untouched
+pass 'Apple Silicon is supported with shasum, and Intel or Rosetta is refused'
 
 for step in init remote fetch cat-file; do
   sandbox

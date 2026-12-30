@@ -58,8 +58,15 @@ local function must(value, err)
   return value
 end
 
-if vim.fn.has('nvim-0.12') == 0 or uv.os_uname().sysname ~= 'Linux' then
-  io.stderr:write('tomori.vim: Neovim 0.12 or later on Linux is required.\n')
+local SYSTEMS = { Linux = true, Darwin = true }
+local system = uv.os_uname()
+if vim.fn.has('nvim-0.12') == 0 or not SYSTEMS[system.sysname] then
+  io.stderr:write('tomori.vim: Neovim 0.12 or later on Linux or an Apple silicon Mac is required.\n')
+  os.exit(1)
+end
+-- An Intel build of Neovim reports x86_64 on every Mac, also under Rosetta.
+if system.sysname == 'Darwin' and system.machine ~= 'arm64' then
+  io.stderr:write('tomori.vim: macOS requires an Apple silicon Mac and an arm64 build of Neovim; Intel and Rosetta are not supported.\n')
   os.exit(1)
 end
 

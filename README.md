@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md)
 
-tomori.vim is a Neovim setup for Linux with a dark interface, a file explorer, project file search, a plugin manager, a terminal panel for choco-pi and optional inline AI completion. It runs beside an existing Neovim configuration and does not read or change `~/.config/nvim`. The project is at an early stage.
+tomori.vim is a Neovim setup for Linux and macOS with a dark interface, a file explorer, project file search, a plugin manager, a terminal panel for choco-pi and optional inline AI completion. It runs beside an existing Neovim configuration and does not read or change `~/.config/nvim`. The project is at an early stage.
 
 ## Preview
 
@@ -12,7 +12,7 @@ See also the [Home screen](docs/images/home.png), [Source Control](docs/images/g
 
 ## Install
 
-tomori.vim runs on Linux and needs Neovim 0.12 or later as `nvim` on `PATH`. Other tools are optional, and the installer can [set up many of them](#set-up-tools).
+tomori.vim runs on Linux and on Macs with Apple silicon. On a Mac, both the terminal and Neovim must run natively as arm64; Intel Macs and Rosetta are not supported. Neovim 0.12 or later must be available as `nvim` on `PATH`. Other tools are optional, and the installer can [set up most of them](#set-up-tools).
 
 ### From the website
 
@@ -27,6 +27,8 @@ curl -fLO https://neovim.tomori.dev/install.sh.sha256 &&
 sha256sum -c install.sh.sha256 &&
 sh install.sh --verify
 ```
+
+On macOS, replace the `sha256sum` line with `shasum -a 256 -c install.sh.sha256 &&`.
 
 Compare the checksum with the `install.sh.sha256` attached to the same version on the [GitHub releases page](https://github.com/TomoriLab/tomori.vim/releases). If everything matches, start the installer from the same directory:
 
@@ -78,37 +80,48 @@ The installation itself uses no network or `sudo`, and `--non-interactive` never
 
 ### Set up tools
 
+On macOS, first install [Homebrew](https://brew.sh) and put `/opt/homebrew/bin` on `PATH`, ahead of other directories that contain the same tools. The installer uses this Homebrew but never installs Homebrew itself. Do not run it with `sudo`; on a Mac it never uses `sudo` either.
+
 ```sh
 ./install.sh --install-deps --dry-run
 ./install.sh --install-deps --languages python,go
 ```
 
-The first command only shows what would run. The second sets up what is missing, one step at a time. Each step shows its commands first and runs them only after you type `install`. These steps use the network, and system packages may need `sudo`. Without `--languages`, the installed profile decides which tools are needed; if nothing is installed, all of them are. `none` skips the language tools.
+The first command is a preview and installs nothing. Until a suitable Neovim is installed, it cannot list the language tools.
 
-In the setup screens, choose **Install and set up tools** on the review screen, or **Set up tools** on the last one. They appear only when tools are missing, and the same prompts follow in the terminal. Without a mode option, `./install.sh` also offers to install Neovim if it is missing or too old.
+The second command sets up what is missing in up to three stages: Neovim, Git and ripgrep; then language and keyring tools; then choco-pi. Each stage shows its plan and starts only after you type `install`. These stages use the network, and Linux system packages may need `sudo`. Without `--languages`, the installed profile decides which tools are needed; if nothing is installed, all of them are. `none` skips the language tools.
 
-| Tool | How it is set up |
-| --- | --- |
-| Neovim, Git, ripgrep | System package |
-| `clangd`, `gopls` | System package |
-| `rust-analyzer` | `rustup` if it is on `PATH`, otherwise a system package |
-| `ty`, `ruff` | From the Python package index, for tomori.vim only |
-| `typescript-language-server`, `typescript` | From npm, for tomori.vim only; needs a supported Node.js |
-| `sourcekit-lsp` | Only through a [Swiftly](https://www.swift.org/install/linux/) installation that is already set up |
-| choco-pi | A fresh install of a pinned version, only if missing and after a separate confirmation. It does not sign you in or change an existing `~/.choco-pi`. |
-| Keyring tools for API keys | System packages, if the profile includes choco-pi features |
+In the setup screens, choose **Install and set up tools** on the review screen, or **Set up tools** on the last one. They appear only when tools are missing, and the same prompts follow in the terminal. When started in a terminal without a mode option, `./install.sh` also offers to install Neovim if it is missing or too old. `--tui`, `--check`, `--dry-run` and `--non-interactive` never make this offer.
 
-System packages are supported on Debian, Ubuntu, Fedora and Arch Linux, not on their derivatives. Not every release of these distributions has every package. Anything that cannot be set up is listed with a next step, and the command then exits with an error. Finished steps are kept.
+| Tool | Linux | macOS |
+| --- | --- | --- |
+| Neovim, Git, ripgrep | System package | Homebrew |
+| `clangd` | System package | Not installed; comes with Xcode or its Command Line Tools |
+| `gopls` | System package | Homebrew |
+| `rust-analyzer` | `rustup` if it is on `PATH`, otherwise a system package | `rustup` if it is on `PATH`, otherwise Homebrew |
+| `ty`, `ruff` | From the Python package index, for tomori.vim only | Homebrew |
+| `typescript-language-server` | From npm with `typescript`, for tomori.vim only; needs a supported Node.js | Homebrew |
+| `sourcekit-lsp` | Only through a [Swiftly](https://www.swift.org/install/linux/) installation that is already set up | Not installed; comes with Xcode or its Command Line Tools |
+| choco-pi | Pinned version, if missing | Pinned version, if missing |
+| Keyring tools for API keys | System packages, if the profile includes choco-pi features | Not needed; macOS includes the Keychain |
 
-The tools for tomori.vim only are stored in `$XDG_DATA_HOME/tomori-vim/toolchain`, so install tomori.vim first. `tomorivictl` finds them without changes to your shell configuration, and tools already on your `PATH` come first.
+choco-pi has its own confirmation. Setup does not sign you in or change an existing `~/.choco-pi`.
+
+On a Mac, run `xcode-select --install` yourself if `clangd` or `sourcekit-lsp` is reported missing. Homebrew may also update itself, install dependencies and upgrade packages you already have.
+
+On Linux, system packages are supported on Debian, Ubuntu, Fedora and Arch Linux, not on their derivatives. Not every release of these distributions has every package.
+
+Anything that cannot be set up is listed with a next step, and the command then exits with an error. Finished steps are kept.
+
+On Linux, the tools for tomori.vim only are stored in `$XDG_DATA_HOME/tomori-vim/toolchain`, so install tomori.vim first. `tomorivictl` finds them without changes to your shell configuration, and tools already on your `PATH` come first.
 
 At the end, if a server for a selected language is available, you can type `enable` to turn on **Language servers**. Any other answer leaves the setting unchanged. Restart open editors afterward. A language server can run code from the open project, so enable this only for projects you trust.
 
-A distribution may package a Neovim older than 0.12, and an older `nvim` earlier on `PATH` still takes precedence. The installer checks the version afterward and reports either case. You then need to install Neovim 0.12 or later yourself.
+A packaged Neovim may be older than 0.12, and an older `nvim` earlier on `PATH` still takes precedence. The installer checks the version afterward and reports either case. You then need to correct `PATH` or install Neovim 0.12 or later yourself.
 
 ### Integrity checks
 
-- `sha256sum -c install.sh.sha256` checks the complete downloaded file.
+- `sha256sum -c install.sh.sha256`, or `shasum -a 256 -c install.sh.sha256` on macOS, checks the complete downloaded file.
 - `sh install.sh --verify`, run on the downloaded file, checks the embedded archive and then each file in it against SHA-256 checksums. It installs nothing and needs no Neovim, network or terminal. Every normal run makes the same checks before setup starts.
 - `tomorivictl doctor` compares the installed release, including its license and terms, the launcher and the update helpers with SHA-256 checksums recorded at installation. It reports changed or missing files and repairs nothing.
 
@@ -168,6 +181,8 @@ Settings are stored in `$XDG_CONFIG_HOME/tomori-vim/settings.json` (by default u
 
 In the explorer, Enter opens a file or folder, `a` creates a file, `A` creates a folder, `r` renames and `m` moves within the project. `d` asks before moving an item to the desktop trash, and `u` restores the last item trashed in this session. `.` shows or hides dotfiles, and `?` lists all keys.
 
+On macOS, trashed items go to an XDG trash directory, normally `~/.local/share/Trash`, not to the Finder Trash. Use `u` to restore the last one before you close the editor.
+
 ### Terminal and problems
 
 The terminal and the problem list share a panel at the bottom. Click a tab or press Tab in Normal mode to switch between them, and press `q` to hide the panel. While typing in the terminal, press `Ctrl-\ Ctrl-n` first to return to Normal mode. Hiding the panel keeps the shell running.
@@ -194,9 +209,14 @@ The network is used only after you confirm an install, update or restore, never 
 
 ## API keys
 
-`:TomoriSecrets` stores, replaces and deletes OpenAI and Anthropic API keys in the system keyring, such as GNOME Keyring or a compatible KWallet. It needs a running Secret Service and `gdbus`, `secret-tool` and `timeout` in `/usr/bin`. Keys are typed into a `zenity` or `kdialog` password window, not into Neovim. Without either program or a graphical session, the screen shows a `secret-tool` command to run in another terminal.
+`:TomoriSecrets` stores, replaces and deletes OpenAI and Anthropic API keys in the credential store of your system. Keys are typed into a system dialog, not into Neovim.
 
-Keys are not written to configuration files, and there is no plaintext fallback. While the keyring is unlocked, other programs running as your user may be able to read them.
+- **Linux** uses the system keyring, such as GNOME Keyring or a compatible KWallet. It needs a running Secret Service and `gdbus`, `secret-tool` and `timeout` in `/usr/bin`. The password window comes from `zenity` or `kdialog`. Without either program or a graphical session, the screen shows a `secret-tool` command to run in another terminal.
+- **macOS** uses your default Keychain, where the items have the service name `tomori.vim`. It needs no extra tools, but a graphical session for the dialog, which hides what you type. There is no terminal alternative.
+
+If the store is locked, press `u` on the API key screen to unlock it. On macOS, the system then asks for the Keychain password; AI completion never opens that prompt and cannot use a stored key until you unlock the Keychain.
+
+Keys are not written to configuration files, and there is no plaintext fallback. While the keyring or Keychain is unlocked, other programs running as your user may be able to read them. Storing a key there does not isolate it from those programs.
 
 ## AI completion
 
@@ -206,13 +226,13 @@ AI completion uses your **choco-pi login** by default. If you're already signed 
 2. The saved choco-pi default is selected if available. To use another model, press `Enter` on **Provider** or **Model ID**. Filter with `/` and select with `Enter` or a click. This does not change choco-pi's own default.
 3. Under **Suggestions**, choose `manual` or `auto`, then press `s` to apply. Press `q` to discard changes or run `:TomoriCompletion off` to stop suggestions for the current project.
 
-To use a separate API key, switch **Account** to the API key option. Use the OpenAI or Anthropic key stored with `:TomoriSecrets` and enter a model ID for that provider. Login errors never switch you to another credential automatically.
+To use a separate API key instead, switch **Account** to the API key option. Use the OpenAI or Anthropic key stored with `:TomoriSecrets` and enter a model ID for that provider. Login errors never switch you to another credential automatically.
 
 In Insert mode, `Alt-Enter` (or `Ctrl-g Enter`) requests a suggestion. `auto` also requests one when you pause while typing. `Tab` accepts the suggestion unless a completion menu or snippet is using that key; `Alt-Enter` also accepts it, and `Ctrl-]` dismisses it. After a failure, `auto` pauses until you request a suggestion yourself.
 
 **Privacy and cost.** Each request sends up to 6,000 bytes before the cursor, 2,000 bytes after it and the file type to the chosen provider, which may bill you. The choice applies to one project and ends when Neovim exits. Files outside the project, common credential files and text that looks like a secret are refused. That check can miss secrets, so leave completion off in sensitive projects. It does not work when the project is your home directory or `/`.
 
-Listing models sends no editor content. A separate process uses choco-pi's model settings and saved login without giving Neovim the credentials. The SDK may refresh the login when requesting a suggestion. It does not load chat history, project instructions, agent tools or extensions. The separate API key option continues to use the system keyring.
+Listing models sends no editor content. A separate process uses choco-pi's model settings and saved login without giving Neovim the credentials. The SDK may refresh the login when requesting a suggestion. It does not load chat history, project instructions, agent tools or extensions. The separate API key option uses the system keyring or the macOS Keychain.
 
 ## Optional tools
 
@@ -313,7 +333,7 @@ Snapshots are fixed release tags, not the latest state of a branch, and need a t
 
 ### Trust a release
 
-GitHub updates require Git 2.34 or later and GnuPG (`gpg`). Get the publisher’s ASCII-armored OpenPGP public key and verify its full fingerprint through an independent channel. Save the verified public key in `$XDG_CONFIG_HOME/tomori-vim/release-keys.asc` (default: `~/.config/tomori-vim/release-keys.asc`).
+GitHub updates require Git 2.34 or later and GnuPG (`gpg`) on `PATH`. Tool setup does not install GnuPG. Get the publisher’s ASCII-armored OpenPGP public key and verify its full fingerprint through an independent channel. Save the verified public key in `$XDG_CONFIG_HOME/tomori-vim/release-keys.asc` (default: `~/.config/tomori-vim/release-keys.asc`).
 
 Only keys in this file can authorize an update. The updater does not use your personal keyring or accept SSH signatures. **Without a trusted key and a matching GPG-signed tag, installation stops even with `--yes`.**
 
@@ -335,7 +355,8 @@ A failed update leaves the previous release active. `tomorivictl rollback` switc
 
 ## Current limits
 
-- Only Linux is supported.
+- Only Linux and macOS are supported. macOS requires Apple silicon without Rosetta.
+- Automated tests use stand-ins for Homebrew, the Keychain, choco-pi and AI providers. They do not show that the real services work on your Mac.
 - The login option lists models recognized locally by the standalone choco-pi SDK. Extension-only providers may be absent. Listing a model does not verify account access or remaining quota.
 - There is no uninstall command, and updates are never automatic.
 
@@ -345,14 +366,16 @@ A failed update leaves the previous release active. `tomorivictl rollback` switc
 make test
 ```
 
-The tests need ShellCheck, Git, GNU coreutils, findutils, sed, tar and gzip, and Neovim 0.12. They install into temporary directories and use stand-ins for choco-pi, Ruff and the system keyring, so they need no network or API key. `sh tests/features.sh NAME` runs one file from `tests/features`. To test another Neovim binary, run `make test NVIM_BIN=/path/to/nvim`.
+`make test` runs on GNU/Linux. The tests need ShellCheck, Git, GNU coreutils, findutils, sed, tar and gzip, and Neovim 0.12. They install into temporary directories and use stand-ins for choco-pi, Ruff, Homebrew and the system credential stores, so they need no network or API key. `sh tests/features.sh NAME` runs one file from `tests/features`. To test another Neovim binary, run `make test NVIM_BIN=/path/to/nvim`.
 
-`make web-installer` builds the public single file as `dist/install.sh`, with `dist/install.sh.sha256`, from the checkout without using the network.
+On an Apple silicon Mac, run `make macos` from a terminal that does not use Rosetta. It needs Neovim 0.12 and Git, but no GNU tools. It tests installation, updates and rollback in a sandbox without network access, and tool setup and Keychain access with stand-ins. One Keychain test compiles a small program and is skipped without the Xcode Command Line Tools. `make macos` does not replace `make test`.
+
+On GNU/Linux, `make web-installer` builds the public single file as `dist/install.sh`, with `dist/install.sh.sha256`, from the checkout without using the network.
 
 ### Publish a release
 
 1. Set `lua/tomori/VERSION` to the new version without a `v`, such as `0.2.0` or `0.2.0-rc.1`. Build metadata (`+...`) is not accepted. The first prerelease label, in lowercase, determines the [channel](#release-channels) and [preview stage](#preview-stages); a version with any other label can be selected only with `--version`.
-2. Run `make test` and commit the change.
+2. Run `make test` on GNU/Linux and commit the change.
 3. Create an annotated tag with the same version and sign it with GPG:
 
    ```sh

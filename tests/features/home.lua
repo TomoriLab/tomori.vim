@@ -337,6 +337,8 @@ case('mouse', function(editor)
   editor.settle()
   has_page(editor, 'a press only selects')
   editor.mouse('drag', 0, column)
+  -- Neovim may ignore queued intermediate positions, so the first drag must arrive before the next.
+  editor.expect('vim.fn.getmousepos().screenrow', 1, 'received drag outside the entry')
   editor.mouse('drag', row, column)
   editor.mouse('release', row, column)
   editor.settle()

@@ -1,5 +1,5 @@
--- Keyboard-driven API key window. Keys are typed only in a system dialog or in
--- a separate terminal, never in this window.
+-- Keyboard-driven API key window. Keys are typed only in a system dialog or, on
+-- Linux, in a separate terminal, never in this window.
 local keyring = require('tomori.security.keyring')
 local security = require('tomori.security')
 local mouse = require('tomori.ui.mouse')
@@ -108,6 +108,8 @@ local function render()
     paragraph('Press y to confirm or n to cancel.', 'Warning')
   elseif session.busy then
     paragraph(session.busy, 'Warning')
+  elseif view.unsupported then
+    paragraph(view.problem .. '.', 'Warning')
   else
     local state = session.states[selected().id] or 'checking'
     paragraph(state == 'unavailable' and view.problem or HELP[state], 'Muted')
@@ -121,7 +123,13 @@ local function render()
     paragraph(view.command, 'Normal')
   end
   add('')
-  paragraph('Keys are kept by the system keyring. Never type or paste a key into Neovim.', 'Muted')
+  local storage = 'Keys are kept by the system keyring. '
+  if view.unsupported then
+    storage = ''
+  elseif not view.terminal then
+    storage = 'Keys are kept in the macOS Keychain. Other apps under your account may read them while it is unlocked. '
+  end
+  paragraph(storage .. 'Never type or paste a key into Neovim.', 'Muted')
 
   vim.bo[view.buffer].modifiable = true
   vim.api.nvim_buf_set_lines(view.buffer, 0, -1, false, lines)
@@ -150,8 +158,8 @@ local function render()
     config.title = { { ' API keys ', 'TomoriSecretsTitle' } }
     config.title_pos = 'left'
     local footer = ' q close '
-    for _, hint in ipairs({
-      ' Enter set   d delete   u unlock   r refresh   t terminal   q close ',
+    for _, hint in ipairs(view.unsupported and {} or {
+      ' Enter set   d delete   u unlock   r refresh   ' .. (view.terminal and 't terminal   ' or '') .. 'q close ',
       ' Enter set  d delete  u unlock  q close ',
     }) do
       if #hint <= width then
@@ -205,7 +213,8 @@ end
 -- Changes made in another terminal are only visible as a state change here.
 local function refresh_all()
   if view then
-    view.problem = select(2, keyring.available())
+    local _, problem, unsupported = keyring.available()
+    view.problem, view.unsupported = problem, unsupported
   end
   for _, provider in ipairs(security.providers) do
     refresh(provider, function(state, previous)
@@ -262,12 +271,13 @@ local function confirm(question, action)
   render()
 end
 
+-- No key action can succeed on an unsupported system, and the window says why.
 local function idle()
-  return not session.busy and not view.confirm
+  return not session.busy and not view.confirm and not view.unsupported
 end
 
 local function terminal_command()
-  if not idle() then
+  if not idle() or not view.terminal then
     return
   end
   local provider = selected()
@@ -425,7 +435,13 @@ function M.open()
   end
   define_highlights()
   local origin = vim.api.nvim_get_current_win()
-  view = { selected = 1, origin = origin, buffer = vim.api.nvim_create_buf(false, true) }
+  view = {
+    selected = 1,
+    origin = origin,
+    buffer = vim.api.nvim_create_buf(false, true),
+    -- The macOS helper only takes keys from its own dialog, so there is no command to show.
+    terminal = keyring.prompter() ~= 'osascript',
+  }
   vim.bo[view.buffer].bufhidden = 'wipe'
   vim.bo[view.buffer].filetype = 'tomori-secrets'
   vim.bo[view.buffer].modifiable = false

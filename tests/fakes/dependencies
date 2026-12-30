@@ -1,5 +1,6 @@
 #!/bin/sh
-# Stands in for Neovim, sudo, id and the package managers in tests/dependencies.sh.
+# Stands in for Neovim, uname, sudo, id and the package managers in
+# tests/dependencies.sh.
 # Calls are logged below TOMORI_TEST_BOX, which also holds the simulated system.
 set -eu
 box=$TOMORI_TEST_BOX
@@ -32,6 +33,7 @@ nvim)
   esac
   ;;
 id) setting uid ;;
+uname) echo Linux ;;
 sudo)
   user_path=$PATH
   privileged "$@"

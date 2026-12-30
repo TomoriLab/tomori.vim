@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-tomori.vim은 Linux용 Neovim 환경입니다. 어두운 테마, 파일 탐색기, 프로젝트 파일 검색, 플러그인 관리자, choco-pi 터미널 패널과 선택 기능인 인라인 AI 완성을 제공합니다. 기존 Neovim 설정과 따로 실행되며 `~/.config/nvim`을 읽거나 변경하지 않습니다. 아직 초기 단계의 프로젝트입니다.
+tomori.vim은 Linux와 macOS용 Neovim 환경입니다. 어두운 테마, 파일 탐색기, 프로젝트 파일 검색, 플러그인 관리자, choco-pi 터미널 패널과 선택 기능인 인라인 AI 완성을 제공합니다. 기존 Neovim 설정과 따로 실행되며 `~/.config/nvim`을 읽거나 변경하지 않습니다. 아직 초기 단계의 프로젝트입니다.
 
 ## 미리 보기
 
@@ -12,7 +12,7 @@ tomori.vim은 Linux용 Neovim 환경입니다. 어두운 테마, 파일 탐색�
 
 ## 설치
 
-Linux에서 실행되며 Neovim 0.12 이상이 `PATH`에 `nvim`으로 있어야 합니다. 다른 도구는 선택 사항이며, 상당수는 설치 프로그램으로 [구성](#도구-구성)할 수 있습니다.
+Linux와 Apple Silicon Mac에서 실행됩니다. Mac에서는 터미널과 Neovim이 모두 네이티브 arm64로 실행되어야 하며, Intel Mac과 Rosetta는 지원하지 않습니다. Neovim 0.12 이상이 `PATH`에 `nvim`으로 있어야 합니다. 다른 도구는 선택 사항이며 대부분 설치 프로그램으로 [구성](#도구-구성)할 수 있습니다.
 
 ### 웹사이트에서 설치
 
@@ -27,6 +27,8 @@ curl -fLO https://neovim.tomori.dev/install.sh.sha256 &&
 sha256sum -c install.sh.sha256 &&
 sh install.sh --verify
 ```
+
+macOS에서는 `sha256sum` 줄을 `shasum -a 256 -c install.sh.sha256 &&`로 바꿉니다.
 
 체크섬을 [GitHub 릴리스 페이지](https://github.com/TomoriLab/tomori.vim/releases)의 같은 버전에 첨부된 `install.sh.sha256`과 비교합니다. 모두 일치하면 같은 디렉터리에서 설치를 시작합니다.
 
@@ -80,37 +82,48 @@ sh install.sh
 
 ### 도구 구성
 
+macOS에서는 먼저 [Homebrew](https://brew.sh)를 설치하고, `PATH`에서 같은 도구가 있는 다른 디렉터리보다 `/opt/homebrew/bin`을 앞에 둡니다. 설치 프로그램은 이 Homebrew를 사용할 뿐 Homebrew 자체를 설치하지는 않습니다. `sudo`로 실행하지 마십시오. Mac에서는 설치 프로그램도 `sudo`를 사용하지 않습니다.
+
 ```sh
 ./install.sh --install-deps --dry-run
 ./install.sh --install-deps --languages python,go
 ```
 
-첫 번째 명령은 실행할 내용만 보여 줍니다. 두 번째 명령은 없는 도구를 단계별로 구성합니다. 단계마다 실행할 명령을 먼저 보여 주고 `install`을 입력해야 실행합니다. 이때 네트워크를 사용하며 시스템 패키지에는 `sudo`가 필요할 수 있습니다. `--languages`를 생략하면 설치된 프로필에 필요한 도구를, 설치된 프로필이 없으면 모든 도구를 대상으로 합니다. `none`은 언어 도구를 건너뜁니다.
+첫 번째 명령은 미리보기이며 아무것도 설치하지 않습니다. 조건에 맞는 Neovim을 설치하기 전에는 언어 도구 목록을 보여 주지 못합니다.
 
-설치 화면에서는 확인 화면의 **설치 후 도구 구성**이나 마지막 화면의 **도구 구성**을 선택합니다. 없는 도구가 있을 때만 나타나며, 이후 터미널에서 같은 확인 절차를 거칩니다. 모드 옵션 없이 `./install.sh`를 실행했을 때 Neovim이 없거나 너무 오래되었으면 Neovim 설치도 제안합니다.
+두 번째 명령은 없는 도구를 최대 세 단계로 구성합니다. 먼저 Neovim, Git, ripgrep을, 다음으로 언어 도구와 키링 도구를, 마지막으로 choco-pi를 설치합니다. 단계마다 계획을 보여 주고 `install`을 입력해야 시작합니다. 이때 네트워크를 사용하며 Linux 시스템 패키지에는 `sudo`가 필요할 수 있습니다. `--languages`를 생략하면 설치된 프로필에 필요한 도구를, 설치된 프로필이 없으면 모든 도구를 대상으로 합니다. `none`은 언어 도구를 건너뜁니다.
 
-| 도구 | 구성 방법 |
-| --- | --- |
-| Neovim, Git, ripgrep | 시스템 패키지 |
-| `clangd`, `gopls` | 시스템 패키지 |
-| `rust-analyzer` | `PATH`에 `rustup`이 있으면 `rustup`, 없으면 시스템 패키지 |
-| `ty`, `ruff` | Python 패키지 인덱스에서 받아 tomori.vim 전용으로 설치 |
-| `typescript-language-server`, `typescript` | npm에서 받아 tomori.vim 전용으로 설치. 지원되는 Node.js 필요 |
-| `sourcekit-lsp` | 이미 설정된 [Swiftly](https://www.swift.org/install/linux/)가 있을 때만 구성 |
-| choco-pi | 없을 때만 별도 확인을 받은 뒤 고정 버전을 새로 설치합니다. 로그인하지 않으며 기존 `~/.choco-pi`를 바꾸지 않습니다. |
-| API 키용 키링 도구 | 프로필에 choco-pi 기능이 있으면 시스템 패키지로 설치 |
+설치 화면에서는 확인 화면의 **설치 후 도구 구성**이나 마지막 화면의 **도구 구성**을 선택합니다. 없는 도구가 있을 때만 나타나며, 이후 터미널에서 같은 확인 절차를 거칩니다. 터미널에서 모드 옵션 없이 `./install.sh`를 실행했을 때 Neovim이 없거나 너무 오래되었으면 Neovim 설치도 제안합니다. `--tui`, `--check`, `--dry-run`, `--non-interactive`에서는 제안하지 않습니다.
 
-시스템 패키지는 Debian, Ubuntu, Fedora, Arch Linux에서만 지원하며 파생 배포판은 지원하지 않습니다. 배포판 버전에 따라 없는 패키지도 있습니다. 구성하지 못한 도구는 다음에 할 일과 함께 표시하고 오류로 종료합니다. 이미 끝난 단계는 되돌리지 않습니다.
+| 도구 | Linux | macOS |
+| --- | --- | --- |
+| Neovim, Git, ripgrep | 시스템 패키지 | Homebrew |
+| `clangd` | 시스템 패키지 | 설치하지 않음. Xcode 또는 Xcode Command Line Tools에 포함 |
+| `gopls` | 시스템 패키지 | Homebrew |
+| `rust-analyzer` | `PATH`에 `rustup`이 있으면 `rustup`, 없으면 시스템 패키지 | `PATH`에 `rustup`이 있으면 `rustup`, 없으면 Homebrew |
+| `ty`, `ruff` | Python 패키지 인덱스에서 받아 tomori.vim 전용으로 설치 | Homebrew |
+| `typescript-language-server` | npm에서 `typescript`와 함께 받아 tomori.vim 전용으로 설치. 지원되는 Node.js 필요 | Homebrew |
+| `sourcekit-lsp` | 이미 설정된 [Swiftly](https://www.swift.org/install/linux/)가 있을 때만 구성 | 설치하지 않음. Xcode 또는 Xcode Command Line Tools에 포함 |
+| choco-pi | 없을 때만 고정 버전 설치 | 없을 때만 고정 버전 설치 |
+| API 키용 키링 도구 | 프로필에 choco-pi 기능이 있으면 시스템 패키지로 설치 | 필요 없음. macOS에 포함된 키체인 사용 |
 
-tomori.vim 전용 도구는 `$XDG_DATA_HOME/tomori-vim/toolchain`에 저장하므로 tomori.vim을 먼저 설치해야 합니다. 셸 설정을 바꾸지 않아도 `tomorivictl`이 이 도구를 찾으며, 사용자의 `PATH`에 이미 있는 도구를 먼저 사용합니다.
+choco-pi는 별도로 확인을 받은 뒤 설치합니다. 로그인은 직접 해야 하며, 기존 `~/.choco-pi`는 바꾸지 않습니다.
+
+Mac에서 `clangd`나 `sourcekit-lsp`가 없다고 나오면 `xcode-select --install`을 직접 실행합니다. Homebrew는 자체 업데이트, 의존성 설치, 기존 패키지 업그레이드를 함께 진행할 수 있습니다.
+
+Linux 시스템 패키지는 Debian, Ubuntu, Fedora, Arch Linux에서만 지원하며 파생 배포판은 지원하지 않습니다. 배포판 버전에 따라 없는 패키지도 있습니다.
+
+구성하지 못한 도구는 다음에 할 일과 함께 표시하고 오류로 종료합니다. 이미 끝난 단계는 되돌리지 않습니다.
+
+Linux에서 tomori.vim 전용 도구는 `$XDG_DATA_HOME/tomori-vim/toolchain`에 저장하므로 tomori.vim을 먼저 설치해야 합니다. 셸 설정을 바꾸지 않아도 `tomorivictl`이 이 도구를 찾으며, 사용자의 `PATH`에 이미 있는 도구를 먼저 사용합니다.
 
 선택한 언어의 서버가 하나라도 준비되면 마지막에 `enable`을 입력해 **Language servers** 설정을 켤 수 있습니다. 다른 답을 입력하면 설정을 바꾸지 않습니다. 켠 뒤에는 열려 있는 편집기를 다시 시작합니다. 언어 서버는 열어 둔 프로젝트의 코드를 실행할 수 있으므로 신뢰하는 프로젝트에서만 켜십시오.
 
-배포판이 제공하는 Neovim이 0.12보다 낮거나, 오래된 `nvim`이 `PATH`에서 앞에 있을 수도 있습니다. 패키지를 설치한 뒤 버전을 다시 확인해 이런 경우를 알려 주므로, 그때는 Neovim 0.12 이상을 직접 설치해야 합니다.
+패키지로 제공되는 Neovim이 0.12보다 낮거나, 오래된 `nvim`이 `PATH`에서 앞에 있을 수도 있습니다. 패키지를 설치한 뒤 버전을 다시 확인해 이런 경우를 알려 주므로, 그때는 `PATH`를 고치거나 Neovim 0.12 이상을 직접 설치해야 합니다.
 
 ### 무결성 검사
 
-- `sha256sum -c install.sh.sha256`은 내려받은 파일 전체를 검사합니다.
+- `sha256sum -c install.sh.sha256`(macOS에서는 `shasum -a 256 -c install.sh.sha256`)은 내려받은 파일 전체를 검사합니다.
 - 내려받은 파일에서 `sh install.sh --verify`를 실행하면 파일에 포함된 압축 파일과 그 안의 각 파일을 SHA-256 체크섬으로 검사합니다. 아무것도 설치하지 않으며 Neovim, 네트워크, 터미널이 필요 없습니다. 일반 실행에서도 설치를 시작하기 전에 같은 검사를 합니다.
 - `tomorivictl doctor`는 라이선스와 약관을 포함한 설치된 릴리스, 실행 파일, 업데이트 보조 파일을 설치할 때 기록한 SHA-256 체크섬과 비교합니다. 바뀌거나 없어진 파일을 알려 주지만 복구하지는 않습니다.
 
@@ -170,6 +183,8 @@ tomorivictl -- config
 
 탐색기에서 Enter는 파일이나 폴더를 엽니다. `a`는 파일을, `A`는 폴더를 만들고, `r`은 이름을 바꾸며, `m`은 프로젝트 안에서 옮깁니다. `d`는 확인을 받은 뒤 항목을 데스크톱 휴지통으로 옮기고, `u`는 이번 세션에서 마지막으로 버린 항목을 복원합니다. `.`은 숨김 파일을 표시하거나 숨기며, `?`는 전체 키를 보여 줍니다.
 
+macOS에서는 버린 항목을 Finder 휴지통이 아니라 XDG 휴지통 디렉터리(보통 `~/.local/share/Trash`)로 옮깁니다. 마지막 항목을 복원하려면 편집기를 닫기 전에 `u`를 누르십시오.
+
 ### 터미널과 문제 목록
 
 터미널과 문제 목록은 아래쪽 패널을 함께 사용합니다. 탭을 클릭하거나 일반 모드에서 Tab을 눌러 전환하고, `q`로 패널을 숨깁니다. 터미널에 입력하는 중이라면 먼저 `Ctrl-\ Ctrl-n`을 눌러 일반 모드로 돌아옵니다. 패널을 숨겨도 셸은 계속 실행됩니다.
@@ -196,9 +211,14 @@ tomorivictl -- config
 
 ## API 키
 
-`:TomoriSecrets`는 OpenAI와 Anthropic API 키를 GNOME Keyring이나 호환되는 KWallet 같은 시스템 키링에 저장, 교체, 삭제합니다. 실행 중인 Secret Service와 `/usr/bin`에 있는 `gdbus`, `secret-tool`, `timeout`이 필요합니다. 키는 Neovim이 아니라 `zenity` 또는 `kdialog` 암호 입력 창에 입력합니다. 두 프로그램이 모두 없거나 그래픽 세션이 아니면 다른 터미널에서 실행할 `secret-tool` 명령을 보여 줍니다.
+`:TomoriSecrets`는 OpenAI와 Anthropic API 키를 시스템의 자격 증명 저장소에 저장, 교체, 삭제합니다. 키는 Neovim이 아니라 시스템 대화 상자에 입력합니다.
 
-키는 설정 파일에 기록하지 않으며, 키링을 쓸 수 없을 때 평문으로 저장하지도 않습니다. 키링이 잠금 해제된 동안에는 같은 사용자로 실행되는 다른 프로그램이 키를 읽을 수도 있습니다.
+- **Linux**에서는 GNOME Keyring이나 호환되는 KWallet 같은 시스템 키링을 사용합니다. 실행 중인 Secret Service와 `/usr/bin`에 있는 `gdbus`, `secret-tool`, `timeout`이 필요합니다. 암호 입력 창은 `zenity` 또는 `kdialog`로 표시합니다. 두 프로그램이 모두 없거나 그래픽 세션이 아니면 다른 터미널에서 실행할 `secret-tool` 명령을 보여 줍니다.
+- **macOS**에서는 기본 키체인에 `tomori.vim`이라는 서비스 이름으로 저장합니다. 추가 도구는 필요 없지만 대화 상자를 표시할 그래픽 세션이 필요합니다. 입력한 내용은 화면에 보이지 않으며, 터미널에서 대신 입력하는 방법은 없습니다.
+
+저장소가 잠겨 있으면 API 키 화면에서 `u`를 눌러 잠금을 해제합니다. macOS에서는 이때 시스템이 키체인 암호를 묻습니다. AI 완성은 이 암호 창을 띄우지 않으며, 잠금을 해제하기 전에는 저장된 키를 사용할 수 없습니다.
+
+키는 설정 파일에 기록하지 않으며, 저장소를 쓸 수 없을 때 평문으로 저장하지도 않습니다. 키링이나 키체인이 잠금 해제된 동안에는 같은 사용자로 실행되는 다른 프로그램이 키를 읽을 수도 있습니다. 여기에 저장해도 그런 프로그램으로부터 키가 격리되지는 않습니다.
 
 ## AI 완성
 
@@ -214,7 +234,7 @@ tomorivictl -- config
 
 **개인정보와 비용.** 요청할 때마다 커서 앞 최대 6,000바이트, 뒤 최대 2,000바이트와 파일 형식을 선택한 제공자에게 보내며 요금이 청구될 수 있습니다. 선택은 프로젝트 하나에만 적용되고 Neovim을 종료하면 사라집니다. 프로젝트 밖의 파일, 잘 알려진 자격 증명 파일, 비밀 값으로 보이는 텍스트는 보내지 않습니다. 이 검사가 비밀 값을 놓칠 수 있으므로 민감한 프로젝트에서는 AI 완성을 켜지 마십시오. 프로젝트가 홈 디렉터리나 `/`이면 작동하지 않습니다.
 
-모델 목록을 불러올 때는 편집 중인 코드를 보내지 않습니다. 별도 프로세스에서 choco-pi의 모델 설정과 로그인 정보를 사용하며, Neovim은 인증 값을 받지 않습니다. 모델 요청 시 choco-pi가 로그인을 갱신할 수 있습니다. 자동완성은 대화 기록, 프로젝트 지침, 에이전트 도구나 확장 기능을 불러오지 않습니다. 별도 API 키 방식에서는 기존처럼 시스템 키링을 사용합니다.
+모델 목록을 불러올 때는 편집 중인 코드를 보내지 않습니다. 별도 프로세스에서 choco-pi의 모델 설정과 로그인 정보를 사용하며, Neovim은 인증 값을 받지 않습니다. 모델 요청 시 choco-pi가 로그인을 갱신할 수 있습니다. 자동완성은 대화 기록, 프로젝트 지침, 에이전트 도구나 확장 기능을 불러오지 않습니다. 별도 API 키 방식에서는 시스템 키링이나 macOS 키체인을 사용합니다.
 
 ## 선택 도구
 
@@ -315,7 +335,7 @@ tomorivictl update --channel preview --stage rc --check
 
 ### 릴리스 신뢰 설정
 
-GitHub에서 업데이트하려면 Git 2.34 이상과 GnuPG(`gpg`)가 필요합니다. 배포자에게서 ASCII 형식으로 내보낸 OpenPGP 공개 키를 받고, 별도 경로로 키 지문 전체를 대조합니다. 확인한 공개 키를 `$XDG_CONFIG_HOME/tomori-vim/release-keys.asc`에 저장합니다. 기본 경로는 `~/.config/tomori-vim/release-keys.asc`입니다.
+GitHub에서 업데이트하려면 Git 2.34 이상과 GnuPG(`gpg`)가 `PATH`에 있어야 합니다. 도구 구성 기능은 GnuPG를 설치하지 않습니다. 배포자에게서 ASCII 형식으로 내보낸 OpenPGP 공개 키를 받고, 별도 경로로 키 지문 전체를 대조합니다. 확인한 공개 키를 `$XDG_CONFIG_HOME/tomori-vim/release-keys.asc`에 저장합니다. 기본 경로는 `~/.config/tomori-vim/release-keys.asc`입니다.
 
 이 파일에 있는 키만 신뢰합니다. 개인 키링이나 SSH 서명은 사용하지 않습니다. **신뢰하는 키가 없거나 태그의 GPG 서명이 일치하지 않으면 `--yes`를 지정해도 설치가 중단됩니다.**
 
@@ -337,7 +357,8 @@ tomorivictl rollback
 
 ## 현재 제한
 
-- Linux만 지원합니다.
+- Linux와 macOS만 지원합니다. macOS에서는 Apple Silicon이 필요하며 Rosetta는 지원하지 않습니다.
+- 자동 테스트는 Homebrew, 키체인, choco-pi와 AI 제공자를 대체 프로그램으로 시험합니다. 사용자의 Mac에서 실제 서비스가 작동하는지는 확인하지 않습니다.
 - choco-pi 로그인 방식은 독립 설치본의 SDK가 로컬에서 인식하는 모델을 지원합니다. 확장 기능 전용 모델은 표시되지 않을 수 있습니다. 목록에 있어도 계정의 사용 권한이나 잔여 한도까지 확인한 것은 아닙니다.
 - 제거 명령은 없으며 업데이트는 자동으로 실행되지 않습니다.
 
@@ -347,14 +368,16 @@ tomorivictl rollback
 make test
 ```
 
-테스트에는 ShellCheck, Git, GNU coreutils, findutils, sed, tar, gzip과 Neovim 0.12가 필요합니다. 임시 디렉터리에 설치해 실행하고 choco-pi, Ruff, 시스템 키링은 대체 프로그램을 사용하므로 네트워크와 API 키가 필요 없습니다. `sh tests/features.sh NAME`은 `tests/features`의 파일 하나를 실행합니다. 다른 Neovim 실행 파일로 테스트하려면 `make test NVIM_BIN=/path/to/nvim`을 실행합니다.
+`make test`는 GNU/Linux에서 실행합니다. 테스트에는 ShellCheck, Git, GNU coreutils, findutils, sed, tar, gzip과 Neovim 0.12가 필요합니다. 임시 디렉터리에 설치해 실행하고 choco-pi, Ruff, Homebrew와 시스템 자격 증명 저장소는 대체 프로그램을 사용하므로 네트워크와 API 키가 필요 없습니다. `sh tests/features.sh NAME`은 `tests/features`의 파일 하나를 실행합니다. 다른 Neovim 실행 파일로 테스트하려면 `make test NVIM_BIN=/path/to/nvim`을 실행합니다.
 
-`make web-installer`는 네트워크 없이 현재 소스로 공개용 단일 파일 `dist/install.sh`와 `dist/install.sh.sha256`을 만듭니다.
+Apple Silicon Mac에서는 Rosetta를 사용하지 않는 터미널에서 `make macos`를 실행합니다. Neovim 0.12와 Git이 필요하며 GNU 도구는 필요 없습니다. 네트워크를 차단한 샌드박스에서 설치, 업데이트, 롤백을 시험하고, 도구 구성과 키체인 접근은 대체 프로그램으로 시험합니다. 키체인 테스트 중 하나는 작은 프로그램을 컴파일하므로 Xcode Command Line Tools가 없으면 건너뜁니다. `make test`를 대체하지는 않습니다.
+
+GNU/Linux에서 `make web-installer`는 네트워크 없이 현재 소스로 공개용 단일 파일 `dist/install.sh`와 `dist/install.sh.sha256`을 만듭니다.
 
 ### 릴리스 배포
 
 1. `lua/tomori/VERSION`을 새 버전으로 바꿉니다. `0.2.0`이나 `0.2.0-rc.1`처럼 `v` 없이 적습니다. 빌드 메타데이터(`+...`)는 사용할 수 없습니다. 소문자로 쓴 사전 릴리스의 첫 식별자가 [채널](#릴리스-채널)과 [프리뷰 단계](#프리뷰-단계)를 결정하며, 표에 없는 식별자를 쓴 버전은 `--version`으로만 선택할 수 있습니다.
-2. `make test`를 실행하고 변경을 커밋합니다.
+2. GNU/Linux에서 `make test`를 실행하고 변경을 커밋합니다.
 3. 같은 버전의 주석 태그를 만들고 GPG로 서명합니다.
 
    ```sh

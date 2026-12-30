@@ -29,11 +29,14 @@ screens are available in Korean and English. Without a terminal, use
                      work only with --non-interactive, which never implies them.
   --install-deps     Set up missing tools, then stop: first the Neovim, Git and
                      ripgrep system packages on Debian, Ubuntu, Fedora or Arch
-                     Linux, then language tools and optional agent tools.
+                     Linux, or with Homebrew on macOS, then language tools and
+                     optional agent tools.
                      Use the active profile, or assume all languages and agent
                      tools if no profile is installed. Even with --languages none,
                      profiles with the agent or AI completion offer choco-pi and
                      keyring tools. Use --dry-run to preview without installing.
+                     macOS needs Apple silicon and an existing Homebrew with
+                     /opt/homebrew/bin on PATH; Homebrew is not set up for you.
   -h, --help         Show this help.
 
 Without --profile, an update keeps the installed selection and a first
@@ -101,6 +104,8 @@ dependencies() {
   /bin/sh "$source_dir/installer/dependencies.sh" "$@"
 }
 
+system=$(uname -s 2>/dev/null) || system=
+
 # Checks --languages without Neovim, which may not be installed yet, and puts the
 # names in the order used by profiles. An empty value stays empty.
 normalize_languages() {
@@ -138,16 +143,20 @@ if [ -n "$install_deps" ]; then
   exit
 fi
 
+check_nvim=
 if [ -t 0 ] && [ -t 1 ]; then
   # A dumb terminal cannot draw screens, so it gets the plain prompt.
   if [ -z "$mode" ] && [ "${TERM:-dumb}" != dumb ]; then
     mode=tui
     # The setup screens need Neovim, so it is offered before they open.
-    dependencies nvim || exit 1
+    check_nvim=nvim
   fi
 elif [ "$mode" = tui ]; then
   usage_error '--tui needs a terminal for input and output'
 fi
+# On macOS, every other mode also checks the processor and Neovim, but offers nothing.
+[ "$system" != Darwin ] || check_nvim=${check_nvim:-check}
+[ -z "$check_nvim" ] || dependencies "$check_nvim" || exit 1
 
 if ! command -v nvim >/dev/null 2>&1; then
   echo 'install.sh: Neovim 0.12 or later is required, but nvim is not on PATH.' >&2

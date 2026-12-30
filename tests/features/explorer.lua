@@ -486,6 +486,28 @@ local function collisions()
   assert(results[1], results[2])
   assert(content(dir .. '/kept') == 'concurrent' and content(entry.file) == 'replacement' and not exists(dir .. '/four'))
   assert(files.restore(entry) == 'one' and content(dir .. '/one') == 'replacement', 'a safe retry failed')
+
+  -- Each system reports a file system without exclusive renames differently.
+  local rename = require('tomori.explorer.rename')
+  for system, codes in pairs({ Linux = { 22, 38, 95 }, OSX = { 22, 45, 78, 102 } }) do
+    for _, code in ipairs(codes) do
+      local function fail() return -1 end
+      package.loaded.ffi = {
+        os = system,
+        cdef = function() end,
+        errno = function() return code end,
+        string = tostring,
+        C = {
+          [system == 'OSX' and 'renamex_np' or 'renameat2'] = fail,
+          strerror = function() return 'unmapped error ' .. code end,
+        },
+      }
+      local called, value, err = pcall(rename.exclusive, dir .. '/one', dir .. '/five')
+      package.loaded.ffi = ffi
+      assert(called, value)
+      blocked('not supported', value, err)
+    end
+  end
 end
 
 ---Real mouse input needs the main loop of a second editor with a screen.

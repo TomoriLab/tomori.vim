@@ -1,5 +1,6 @@
-# Checks every change and builds the single-file installer. The release workflow
-# calls this file too, so a release passes the same checks.
+# Checks every change on Linux, builds the single-file installer there, and
+# tests that same file on macOS. The release workflow calls this file too, so a
+# release passes the same checks.
 name: CI
 
 on:
@@ -36,3 +37,24 @@ jobs:
             dist/install.sh
             dist/install.sh.sha256
           if-no-files-found: error
+
+  macos:
+    needs: checks
+    # This image runs on Apple Silicon.
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: installer
+          path: ${{ runner.temp }}/installer
+      - name: Install Neovim
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ci/setup.sh neovim
+      - name: Test the checkout and the built installer
+        run: make macos INSTALLER="$RUNNER_TEMP/installer/install.sh"

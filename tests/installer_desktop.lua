@@ -13,11 +13,18 @@ local STRIP = {
   ko = { '시작', '약관', '라이선스', '점검', '프로필', '언어', '에이전트', '확인', '결과' },
 }
 
-local function attach(source, columns, lines, locale, path)
+-- With a system and a machine name, the setup screens run as if uname had reported them.
+local function attach(source, columns, lines, locale, path, system, machine)
   local child = {}
-  local channel = vim.fn.jobstart({
-    vim.v.progpath, '--embed', '--clean', '--noplugin', '-n', '-u', source .. '/installer/tui.lua',
-  }, { rpc = true, env = { LC_ALL = locale, NVIM_LOG_FILE = '/dev/null', PATH = path or vim.env.PATH } })
+  local command = { vim.v.progpath, '--embed', '--clean', '--noplugin', '-n', '-u', source .. '/installer/tui.lua' }
+  if system then
+    local replace = "lua local real = vim.uv.os_uname() vim.uv.os_uname = function() return vim.tbl_extend('force', real, { sysname = '%s', machine = '%s' }) end"
+    vim.list_extend(command, { '--cmd', replace:format(system, assert(machine)) })
+  end
+  local channel = vim.fn.jobstart(command, {
+    rpc = true,
+    env = { LC_ALL = locale, NVIM_LOG_FILE = '/dev/null', PATH = path or vim.env.PATH },
+  })
   assert(channel > 0)
   vim.rpcrequest(channel, 'nvim_ui_attach', columns, lines, { rgb = true })
 

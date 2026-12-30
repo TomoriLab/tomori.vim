@@ -1,5 +1,6 @@
 #!/bin/sh
-# Stands in for every program that installer/provision.sh runs in tests/toolchain.sh.
+# Stands in for every program that installer/provision.sh runs in tests/toolchain.sh
+# and tests/macos_toolchain.sh.
 # Calls are logged below TOMORI_TEST_BOX, which also holds the simulated system.
 set -eu
 box=$TOMORI_TEST_BOX
@@ -45,6 +46,17 @@ apt-get | dnf | pacman)
   esac
   ;;
 python3) for venv; do :; done; provide "$venv/bin/python" ;;
+brew)
+  [ "$# $1 $2" = '3 install --formula' ] || exit 97
+  [ "${HOMEBREW_NO_INSTALL_CLEANUP-}" = 1 ] || echo "unexpected brew environment" >>"$box/calls.log"
+  [ ! -e "$box/unavailable.$3" ] || exit 1
+  provide "$box/opt/homebrew/bin/$3"
+  # Stands for a tool that appears after the plan was shown.
+  for tool in "$box"/also.*; do
+    [ ! -e "$tool" ] || provide "$box/opt/homebrew/bin/${tool##*.}"
+  done
+  ;;
+git) [ "$*" = --version ] && echo 'git version 2.50.1 (Apple Git-155)' ;;
 python)
   case " $* " in *' ty '*) provide "${0%/*}/ty" ;; esac
   case " $* " in *' ruff '*) provide "${0%/*}/ruff" ;; esac

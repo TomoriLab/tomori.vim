@@ -15,6 +15,13 @@ local INSTALLER = vim.fs.dirname(uv.fs_realpath(debug.getinfo(1, 'S').source:sub
 local SOURCE = vim.fs.dirname(INSTALLER)
 local agreements = dofile(INSTALLER .. '/agreements.lua')
 
+-- The names of the supported systems. macOS is supported only by native Apple
+-- silicon builds of Neovim. An Intel build reports x86_64, also under Rosetta.
+local SYSTEMS = { Linux = 'Linux', Darwin = 'macOS' }
+local UNAME = uv.os_uname()
+local SYSTEM = UNAME.sysname
+local MACOS = SYSTEM == 'Darwin'
+
 -- install.sh reads these exit codes.
 local EXIT_CANCELLED, EXIT_FAILED, EXIT_INSTALLED = 0, 1, 10
 -- Installed or unchanged, and the setup of missing system tools was chosen. The
@@ -37,6 +44,7 @@ local TOOLS = {
 }
 
 local TEXT = {
+  -- On macOS, a text whose key ends in _macos replaces the one without the ending.
   title = { en = 'tomori.vim setup', ko = 'tomori.vim 설치' },
   steps = { en = 'Setup steps', ko = '설치 단계' },
   welcome = { en = 'Welcome', ko = '시작' },
@@ -88,6 +96,10 @@ local TEXT = {
     en = 'Only your account gets this installation. Your Neovim and shell settings stay unchanged. Downloading tools requires separate confirmation.',
     ko = '현재 사용자 계정에만 설치합니다. 기존 Neovim 설정과 셸 설정은 그대로 유지합니다. 도구를 내려받기 전에는 별도로 확인을 받습니다.',
   },
+  apple_silicon_only = {
+    en = 'macOS requires an Apple silicon Mac and an arm64 build of Neovim. Intel and Rosetta are not supported.',
+    ko = 'macOS에서는 Apple Silicon Mac과 arm64용 Neovim이 필요합니다. Intel과 Rosetta는 지원하지 않습니다.',
+  },
   choose_language = { en = 'Setup language', ko = '설치 화면 언어' },
 
   usage = { en = 'Privacy notes (not part of the terms)', ko = '개인정보 안내 · 약관과 별개입니다' },
@@ -98,6 +110,10 @@ local TEXT = {
   usage_keys_note = {
     en = 'Setup never asks for or reads API keys. Keys saved in the editor go to the system keyring. Other apps under your account may read them while it is unlocked.',
     ko = '설치기는 API 키를 요청하거나 읽지 않습니다. 편집기에서 저장한 키는 시스템 키링에 보관합니다. 잠금이 풀리면 같은 계정의 다른 앱도 키를 읽을 수 있습니다.',
+  },
+  usage_keys_note_macos = {
+    en = 'Setup never asks for or reads API keys. Keys saved in the editor go to the macOS Keychain. Other apps under your account may read them while it is unlocked.',
+    ko = '설치기는 API 키를 요청하거나 읽지 않습니다. 편집기에서 저장한 키는 macOS 키체인에 보관합니다. 잠금이 풀리면 같은 계정의 다른 앱도 키를 읽을 수 있습니다.',
   },
 
   terms_absent = {
@@ -158,6 +174,10 @@ local TEXT = {
   optional_note = {
     en = 'Missing optional tools do not block setup. On the review screen you can choose to install them separately.',
     ko = '선택 도구가 없어도 설치할 수 있습니다. 필요한 도구는 마지막 확인 화면에서 추가로 구성할 수 있습니다.',
+  },
+  optional_note_macos = {
+    en = 'Missing optional tools do not block setup. On the review screen you can choose to install them separately with an existing Homebrew in /opt/homebrew. Git, clangd and sourcekit-lsp in /usr/bin need the Xcode Command Line Tools (xcode-select --install).',
+    ko = '선택 도구가 없어도 설치할 수 있습니다. 필요한 도구는 마지막 확인 화면에서 /opt/homebrew에 이미 설치된 Homebrew로 추가할 수 있습니다. /usr/bin의 Git, clangd, sourcekit-lsp를 사용하려면 Xcode Command Line Tools가 필요합니다(xcode-select --install).',
   },
   blocked = {
     en = 'Setup cannot continue until this problem is resolved:',
@@ -243,6 +263,10 @@ local TEXT = {
     en = 'Tools not found: %s. Setting them up closes these screens, and the terminal asks before installing anything. Turning on language servers requires separate confirmation.',
     ko = '없는 도구: %s\n도구 구성을 선택하면 이 화면을 닫고, 설치하기 전에 터미널에서 확인을 받습니다. 언어 서버를 켤 때는 별도로 확인을 받습니다.',
   },
+  dependencies_note_macos = {
+    en = 'Tools not found: %s. Setting them up closes these screens, and the terminal asks before installing anything. Installing choco-pi and turning on language servers each require separate confirmation. Homebrew must already be in /opt/homebrew and on PATH; setup does not install it.',
+    ko = '없는 도구: %s\n도구 구성을 선택하면 이 화면을 닫고, 설치하기 전에 터미널에서 확인을 받습니다. choco-pi를 설치할 때와 언어 서버를 켤 때는 각각 별도로 확인을 받습니다. Homebrew는 /opt/homebrew에 미리 설치되어 있고 PATH에 있어야 합니다. 설치기는 Homebrew를 설치하지 않습니다.',
+  },
   dependencies = { en = 'Set up tools', ko = '도구 구성' },
 
   installing = {
@@ -300,7 +324,7 @@ local footer_actions = {}
 local buffer, render, go
 
 local function tr(key, ...)
-  local text = TEXT[key][state.language]
+  local text = (MACOS and TEXT[key .. '_macos'] or TEXT[key])[state.language]
   return select('#', ...) > 0 and text:format(...) or text
 end
 
@@ -1030,8 +1054,8 @@ local function missing_dependencies()
   if choice.agent or choice.completion then
     need('choco-pi')
   end
-  if choice.completion then
-    -- API keys are kept in the system keyring.
+  if choice.completion and not MACOS then
+    -- API keys are kept in the system keyring. macOS has its own, the Keychain.
     need('secret-tool')
   end
   return #names > 0 and table.concat(names, ', ') or nil
@@ -1149,7 +1173,8 @@ function screens.requirements(page)
   local plan = state.plan
   page.text(tr('required'), 'TomoriSetupSection')
   page.row('Neovim 0.12+', ('%s (%s)'):format(tr('ok'), tostring(vim.version())), 'TomoriSetupOk')
-  page.row('Linux', tr('ok'), 'TomoriSetupOk')
+  local supported = SYSTEMS[SYSTEM] ~= nil
+  page.row(SYSTEMS[SYSTEM] or SYSTEM, tr(supported and 'ok' or 'problem'), supported and 'TomoriSetupOk' or 'TomoriSetupError')
   page.row(tr('location'), tr(plan and 'ok' or 'problem'), plan and 'TomoriSetupOk' or 'TomoriSetupError')
   if plan then
     page.row(tr('installed_release'), plan.current or tr('none'))
@@ -1721,6 +1746,10 @@ local function start()
     locale = value and value ~= '' and value or locale
   end
   state.language = locale:match('^ko') and 'ko' or 'en'
+  if MACOS and UNAME.machine ~= 'arm64' then
+    io.stderr:write('tomori.vim: ', tr('apple_silicon_only'), '\n')
+    vim.cmd.cquit(EXIT_FAILED)
+  end
   for _, key in ipairs({ 'profile', 'languages' }) do
     local variable = 'TOMORI_SETUP_' .. key:upper()
     local value = vim.env[variable]

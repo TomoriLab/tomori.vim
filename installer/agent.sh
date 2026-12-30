@@ -101,19 +101,43 @@ refuse_conflicts() {
 # Finds what upstream needs before anything is downloaded. Git older than 2.32
 # would silently ignore the settings that isolate it.
 check_requirements() {
-  case $(uname -s)-$(uname -m) in
+  system=$(uname -s)-$(uname -m)
+  case $system in
   Linux-x86_64 | Linux-amd64 | Linux-aarch64 | Linux-arm64) ;;
+  Darwin-arm64) ;;
+  Darwin-*)
+    # A shell translated by Rosetta also reports x86_64.
+    give_up 'On macOS, choco-pi is installed here only on Apple Silicon and in a terminal that does not use Rosetta. Nothing was installed.' \
+      'macOS에서는 Apple Silicon에서 Rosetta를 사용하지 않는 터미널로만 choco-pi를 설치할 수 있습니다. 아무것도 설치하지 않았습니다.'
+    ;;
   *)
-    give_up 'choco-pi supports only x64 and arm64 Linux here. Nothing was installed.' \
-      '여기서는 x64와 arm64 Linux에만 choco-pi를 설치할 수 있습니다. 아무것도 설치하지 않았습니다.'
+    give_up 'choco-pi supports only x64 and arm64 Linux and Apple Silicon macOS here. Nothing was installed.' \
+      '여기서는 x64와 arm64 Linux, Apple Silicon macOS에만 choco-pi를 설치할 수 있습니다. 아무것도 설치하지 않았습니다.'
     ;;
   esac
-  # A musl loader may be present on a glibc system, so glibc itself is looked for.
-  getconf GNU_LIBC_VERSION >/dev/null 2>&1 || give_up \
-    'choco-pi needs a Linux system based on glibc. Nothing was installed.' \
-    'choco-pi에는 glibc 기반 Linux 시스템이 필요합니다. 아무것도 설치하지 않았습니다.'
+  checksum=sha256sum
+  case $system in
+  Darwin-*)
+    command -v sha256sum >/dev/null 2>&1 || checksum=shasum
+    # Without Apple's developer tools, this git only opens an installation dialog.
+    if [ "$(command -v git)" = /usr/bin/git ]; then
+      developer=$(/usr/bin/xcode-select -p 2>/dev/null) || developer=
+      if [ -z "$developer" ] || [ ! -x "$developer/usr/bin/git" ]; then
+        give_up \
+          "Git is missing. Run xcode-select --install to install Apple's command line tools, then try again. Nothing was installed." \
+          'Git이 없습니다. xcode-select --install로 Apple 명령줄 도구를 설치한 뒤 다시 시도하십시오. 아무것도 설치하지 않았습니다.'
+      fi
+    fi
+    ;;
+  *)
+    # A musl loader may be present on a glibc system, so glibc itself is looked for.
+    getconf GNU_LIBC_VERSION >/dev/null 2>&1 || give_up \
+      'choco-pi needs a Linux system based on glibc. Nothing was installed.' \
+      'choco-pi에는 glibc 기반 Linux 시스템이 필요합니다. 아무것도 설치하지 않았습니다.'
+    ;;
+  esac
   missing=
-  for tool in git tar sha256sum mktemp; do
+  for tool in git tar "$checksum" mktemp; do
     command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
   done
   command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || missing="$missing curl"
@@ -238,7 +262,11 @@ say 'Downloading the installer...' '설치 스크립트를 내려받는 중...'
 fetch_installer || give_up \
   'The pinned installer could not be downloaded. Nothing was installed.' \
   '지정된 커밋의 설치 스크립트를 내려받지 못했습니다. 아무것도 설치하지 않았습니다.'
-actual=$(sha256sum <"$work/install.sh") || actual=
+case $checksum in
+shasum) set -- shasum -a 256 ;;
+*) set -- sha256sum ;;
+esac
+actual=$("$@" <"$work/install.sh") || actual=
 actual=${actual%% *}
 [ "$actual" = "$installer_sha256" ] || give_up \
   'The installer does not match its known SHA-256. It was not run, and nothing was installed.' \

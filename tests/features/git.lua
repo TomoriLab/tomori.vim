@@ -340,7 +340,8 @@ click('¶ a.txt')
 shows('+decoy')
 click('+ Stage')
 until_true('stage button', function() return index():find('\ta.txt', 1, true) ~= nil end)
-shows('Untracked')
+-- The index changes before the list is refreshed.
+until_true('staged row', function() return table.concat(screen(), '\n'):find('  ¶ a%.txt%s+A') ~= nil end)
 until_true('list follows', function()
   return lua([[return package.loaded['tomori.git.view'] and vim.bo.filetype]]) == 'tomori-git-list'
 end)
@@ -349,6 +350,7 @@ shows('− Unstage')
 shows('+decoy')
 input('u')
 until_true('unstage key', function() return not index():find('\ta.txt', 1, true) end)
+until_true('untracked row', function() return table.concat(screen(), '\n'):find('  ¶ a%.txt%s+U') ~= nil end)
 
 -- Staged text that differs from the file needs a second key press.
 select('app.lua')

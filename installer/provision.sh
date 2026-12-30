@@ -2,8 +2,11 @@
 # Sets up the language servers and tools chosen for tomori.vim:
 #   sh provision.sh install|dry-run LANGUAGES|none on|off
 # Only missing tools are installed, and only after the user types "install".
-# Python and Node.js tools go to a private directory in tomori.vim's data
-# directory. sudo is used only for the distribution's package manager.
+# On Linux, Python and Node.js tools go to a private directory in tomori.vim's data
+# directory, and sudo is used only for the distribution's package manager.
+# On Apple Silicon Macs, an existing Homebrew installs the tools without sudo, and
+# clangd and sourcekit-lsp come from Apple's command line tools. Homebrew itself is
+# never installed. Any other system is refused before it is inspected.
 # Exit status: 0 complete, declined or dry run; 1 failed or incomplete; 2 usage.
 set -eu
 umask 022
@@ -43,6 +46,22 @@ if [ "$languages" != none ]; then
   done
 fi
 
+system=$(uname -s 2>/dev/null) || system=
+case $system in
+Linux) ;;
+Darwin)
+  # A shell translated by Rosetta reports x86_64, and its children would be too.
+  machine=$(uname -m 2>/dev/null) || machine=
+  [ "$machine" = arm64 ] ||
+    die 'on macOS, tool setup works only on Apple Silicon and in a terminal that does not use Rosetta. Nothing was installed.' \
+      'macOS에서는 Apple Silicon에서 Rosetta를 사용하지 않는 터미널로만 도구를 설정할 수 있습니다. 아무것도 설치하지 않았습니다.'
+  ;;
+*)
+  die 'tool setup works only on Linux and Apple Silicon macOS, and this system was not identified as either. Nothing was installed.' \
+    'Linux와 Apple Silicon macOS에서만 도구를 설정할 수 있으며 현재 시스템은 둘 중 어느 것으로도 확인되지 않았습니다. 아무것도 설치하지 않았습니다.'
+  ;;
+esac
+
 wants() {
   case ,$languages, in *",$1,"*) return 0 ;; esac
   return 1
@@ -57,9 +76,12 @@ if wants rust; then servers="$servers rust-analyzer"; fi
 if wants go; then servers="$servers gopls"; fi
 if wants typescript; then servers="$servers typescript-language-server"; fi
 if [ "$agent" = on ]; then
-  tools="$tools gdbus secret-tool choco-pi"
-  # The key dialog is useful only in a graphical session.
-  [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || tools="$tools zenity"
+  if [ "$system" = Linux ]; then
+    tools="$tools gdbus secret-tool"
+    # The key dialog is useful only in a graphical session.
+    [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || tools="$tools zenity"
+  fi
+  tools="$tools choco-pi"
 fi
 tools=$servers$tools
 if [ -z "$tools" ]; then
@@ -76,6 +98,14 @@ valid_directory() {
   return 1
 }
 
+# owner_of [-L] -- PATH. GNU and BSD stat name the same format differently.
+owner_of() {
+  case $system in
+  Darwin) /usr/bin/stat -f %u "$@" ;;
+  *) /usr/bin/stat -c %u "$@" ;;
+  esac
+}
+
 HOME=${HOME:-}
 if ! valid_directory "$HOME" || [ ! -d "$HOME" ]; then
   die 'HOME must be an existing absolute directory' 'HOME은 존재하는 절대 경로 디렉터리여야 합니다'
@@ -84,7 +114,10 @@ data=${XDG_DATA_HOME:-$HOME/.local/share}
 valid_directory "$data" ||
   die 'XDG_DATA_HOME must be an absolute path without colons' 'XDG_DATA_HOME은 콜론이 없는 절대 경로여야 합니다'
 uid=$(/usr/bin/id -u)
-[ "$(/usr/bin/stat -L -c %u -- "$HOME")" = "$uid" ] ||
+[ "$system" != Darwin ] || [ "$uid" != 0 ] ||
+  die 'run this without root or sudo; Homebrew works only for ordinary users. Nothing was installed.' \
+    'root나 sudo 없이 실행하십시오. Homebrew는 일반 사용자만 사용할 수 있습니다. 아무것도 설치하지 않았습니다.'
+[ "$(owner_of -L -- "$HOME")" = "$uid" ] ||
   die 'HOME belongs to another user; run this as its owner, without sudo' \
     'HOME이 다른 사용자의 소유입니다. sudo 없이 소유자로 실행하십시오'
 
@@ -95,15 +128,28 @@ marker=$toolchain/.tomori-toolchain
 swiftly_home=${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}
 swiftly_bin=${SWIFTLY_BIN_DIR:-$swiftly_home/bin}
 
+# macOS always has a clangd and a sourcekit-lsp in /usr/bin. Without Apple's
+# developer tools they only open an installation dialog, so they are never run here.
+apple_tool() {
+  developer=$(/usr/bin/xcode-select -p 2>/dev/null) || return 1
+  [ -x "$developer/usr/bin/$1" ] ||
+    [ -x "$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/$1" ]
+}
+
 # Sets $found to the absolute path of a program on PATH.
 find_program() {
   found=$(command -v "$1" 2>/dev/null) || return 1
-  case $found in /*) [ -f "$found" ] && [ -x "$found" ] ;; *) return 1 ;; esac
+  case $found in /*) [ -f "$found" ] && [ -x "$found" ] || return 1 ;; *) return 1 ;; esac
+  case $system:$found in
+  Darwin:/usr/bin/clangd | Darwin:/usr/bin/sourcekit-lsp) apple_tool "$1" ;;
+  esac
 }
 
 # The editor also accepts versioned names such as clangd-19.
 clangd_ready() {
   find_program clangd && return 0
+  # The editor prefers the plain name, even if it only opens the dialog.
+  [ "$system:$found" != Darwin:/usr/bin/clangd ] || return 1
   path_rest=${PATH:-}:
   while [ -n "$path_rest" ]; do
     for candidate in "${path_rest%%:*}"/clangd-*; do
@@ -131,13 +177,14 @@ rust_ready() {
 # Matches the places where the editor looks for Swiftly toolchains.
 swift_ready() {
   find_program sourcekit-lsp && return 0
+  [ "$system:$found" != Darwin:/usr/bin/sourcekit-lsp ] || return 1
   [ ! -x "$swiftly_bin/sourcekit-lsp" ] || return 0
   version=$(sed -n 's/.*"inUse" *: *"\([A-Za-z0-9][A-Za-z0-9._-]*\)".*/\1/p' "$swiftly_home/config.json" 2>/dev/null) || version=
   [ -n "$version" ] && [ -x "$swiftly_home/toolchains/$version/usr/bin/sourcekit-lsp" ]
 }
 
 owned_directory() {
-  [ ! -L "$1" ] && [ -d "$1" ] && [ "$(/usr/bin/stat -c %u -- "$1")" = "$uid" ]
+  [ ! -L "$1" ] && [ -d "$1" ] && [ "$(owner_of -- "$1")" = "$uid" ]
 }
 
 valid_marker() {
@@ -148,6 +195,8 @@ valid_marker() {
 }
 
 private_ready() {
+  # The private directory is set up only on Linux.
+  [ "$system" = Linux ] || return 1
   # Only fixed tool names reach here. npm links individual executables, not directories.
   case $1 in
   ty | ruff) parent=$toolchain/venv bin=$toolchain/venv/bin ;;
@@ -191,6 +240,12 @@ python_ready() {
 # os-release is data: it is read line by line and never sourced.
 read_manager() {
   manager=
+  if [ "$system" = Darwin ]; then
+    # Only the standard Homebrew for Apple Silicon is used. It must be the one on
+    # PATH, because the editor finds the installed tools next to it.
+    if find_program brew && [ "$found" = /opt/homebrew/bin/brew ]; then manager=brew; fi
+    return 0
+  fi
   id=
   [ -r /etc/os-release ] || return 0
   while IFS= read -r line || [ -n "$line" ]; do
@@ -209,6 +264,7 @@ read_manager() {
 # Prints the distribution package that provides a program.
 package_for() {
   case $manager:$1 in
+  brew:*) echo "$1" ;;
   apt:python) echo python3-venv ;;
   dnf:python) echo python3 ;;
   pacman:python) echo python ;;
@@ -250,6 +306,26 @@ toolchain_problem() {
 
 # Prints the next step for a tool that is not installed automatically or failed.
 hint() {
+  if [ "$system" = Darwin ]; then
+    case $1 in
+    clangd | sourcekit-lsp)
+      say "Run xcode-select --install to install Apple's command line tools, check that /usr/bin is on PATH, then try again." \
+        'xcode-select --install로 Apple 명령줄 도구를 설치하고 PATH에 /usr/bin이 있는지 확인한 뒤 다시 시도하십시오.'
+      return
+      ;;
+    choco-pi) ;;
+    *)
+      if [ "$manager" != brew ]; then
+        say 'Install Homebrew for Apple Silicon (https://brew.sh) and put /opt/homebrew/bin first on PATH, then try again, or install the tool yourself.' \
+          'Apple Silicon용 Homebrew(https://brew.sh)를 설치하고 PATH 맨 앞에 /opt/homebrew/bin을 추가한 뒤 다시 시도하거나, 도구를 직접 설치하십시오.'
+      else
+        say 'Check the messages above, then try again, or install the tool yourself and put it on PATH.' \
+          '위의 메시지를 확인한 뒤 다시 시도하거나, 도구를 직접 설치하고 PATH에 추가하십시오.'
+      fi
+      return
+      ;;
+    esac
+  fi
   case $1 in
   ty | ruff | typescript-language-server)
     problem=$(toolchain_problem)
@@ -296,6 +372,19 @@ make_plan() {
   packages='' pip_tools='' manual=''
   npm=0 rustup=0 swiftly=0 agent_setup=0
   for tool in $missing; do
+    if [ "$system" = Darwin ]; then
+      case $tool in
+      # Homebrew's clangd belongs to llvm and is not linked into PATH.
+      clangd | sourcekit-lsp)
+        manual="$manual $tool"
+        continue
+        ;;
+      ty | ruff | typescript-language-server)
+        if [ -n "$manager" ]; then add_package "$tool"; else manual="$manual $tool"; fi
+        continue
+        ;;
+      esac
+    fi
     case $tool in
     ty | ruff)
       if [ -z "$private_problem" ] && { python_ready || [ -n "$manager" ]; }; then
@@ -378,6 +467,13 @@ act() {
 }
 
 install_package() {
+  if [ "$manager" = brew ]; then
+    # The tool may have been installed while the preview was open.
+    if [ "$phase" = install ] && ready "$1"; then return 0; fi
+    # Formulae need no sudo, unlike casks. Old versions of other packages are kept.
+    act user /usr/bin/env HOMEBREW_NO_INSTALL_CLEANUP=1 /opt/homebrew/bin/brew install --formula "$1"
+    return
+  fi
   case $manager in
   apt) set -- /usr/bin/apt-get install "$1" ;;
   dnf) set -- /usr/bin/dnf install "$1" ;;

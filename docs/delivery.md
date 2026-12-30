@@ -8,7 +8,7 @@ Before the first deployment, verify the repository settings below. A passing bra
 
 | Workflow | Starts on | Result |
 | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Pull requests, branch pushes, by hand | Runs `make test`, builds the installer and stores it as a workflow artifact |
+| [CI](../.github/workflows/ci.yml) | Pull requests, branch pushes, by hand | On Linux, runs `make test`, builds the installer and stores it as a workflow artifact. A macOS job on Apple silicon then tests that same artifact |
 | [Release](../.github/workflows/release.yml) | By hand, on a signed `v*` tag | Verifies the tag, runs CI, then publishes or deploys only what was selected |
 
 Pushing a tag does not start a release. Without options, the release workflow only verifies and builds.
@@ -45,7 +45,7 @@ gh workflow run release.yml --ref vX.Y.Z -f publish_release=true -f deploy_pages
 
 For a preview or snapshot, use only `-f publish_release=true`. It becomes a GitHub prerelease. The website serves stable releases only, so the workflow stops early if `deploy_pages` is also selected.
 
-Before approving each environment, check the tag, commit and channel in the `verify` job and that the `checks` job passed. The workflow refuses:
+Before approving each environment, check the tag, commit and channel in the `verify` job and that the `checks` jobs, including macOS, passed. The workflow refuses:
 
 - a branch, an unsigned or lightweight tag, or a signature from an unlisted key
 - a tag that differs from `lua/tomori/VERSION` or belongs to no release channel
@@ -66,6 +66,8 @@ gh release download vX.Y.Z --repo TomoriLab/tomori.vim --pattern install.sh --di
 cmp install.sh release/install.sh
 ```
 
+On macOS, replace the `sha256sum` line with `shasum -a 256 -c install.sh.sha256 &&`.
+
 This shows that the website and the release serve the same undamaged file. It does not prove who published it, because the checksums are not signed.
 
 ## Recover
@@ -81,4 +83,8 @@ make web-installer
 sh dist/install.sh --verify
 ```
 
-This writes `dist/install.sh` and `dist/install.sh.sha256` without using the network. A local build is for testing; the release workflow builds its own copy.
+Run this on GNU/Linux. It writes `dist/install.sh` and `dist/install.sh.sha256` without using the network. A local build is for testing; the release workflow builds its own copy.
+
+On an Apple silicon Mac, `make macos` tests the checkout but does not build the installer. To test a built file too, keep its `.sha256` file beside it and run `make macos INSTALLER=/path/to/install.sh`. The Xcode Command Line Tools are needed for the compiled Keychain test, which is otherwise skipped.
+
+The macOS tests use stand-ins for Homebrew, the Keychain and choco-pi, in CI too. A passing run does not show that the real ones work.

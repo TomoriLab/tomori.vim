@@ -1,5 +1,6 @@
--- Public entry point for API keys. Keys live in the Linux Secret Service, and
--- Neovim only handles their state and a command that refers to them.
+-- Public entry point for API keys. Keys live in the Linux Secret Service or the
+-- macOS Keychain, and Neovim only handles their state and a command that refers
+-- to them.
 local M = {}
 
 M.providers = {

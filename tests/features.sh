@@ -10,9 +10,13 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 # Resolved before HOME changes, because version managers look it up there.
 nvim=$(command -v "${NVIM_BIN:-nvim}")
-scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+scratch=$(mktemp -d -- "${TMPDIR:-/tmp}/tomori-features.XXXXXXXXXX")
+trap 'rm -rf -- "${scratch:?}"' EXIT
 trap 'exit 1' HUP INT TERM
+
+# Neovim reports physical paths, so resolve symlinked temp roots on macOS.
+physical_scratch=$(CDPATH='' cd -P -- "$scratch" && pwd -P)
+scratch=${physical_scratch:?}
 
 mkdir -p "$scratch/bin"
 ln -s "$nvim" "$scratch/bin/nvim"

@@ -113,6 +113,7 @@ exit "$(cat "$TOMORI_TEST_BOX/provision.status")"
 EOF
   for name in id sudo apt-get dnf pacman; do ln -s "$box/fake" "$system/usr/bin/$name"; done
   for name in cat dirname; do ln -s "$(command -v "$name")" "$box/bin/$name"; done
+  ln -s "$box/fake" "$box/bin/uname"
   printf '%s\n' "$1" >"$system/etc/os-release"
   echo 1000 >"$box/uid"
   echo 0 >"$box/manager.status"
@@ -126,11 +127,11 @@ EOF
   : >"$box/provision.log"
 
   cp "$root/install.sh" "$installer"
-  sed -e "s|PATH=/usr/sbin:/usr/bin:/sbin:/bin |PATH=$system/path |" \
+  sed -e "s|^safe_path=/usr/.*|safe_path=$system/path|" -e "s|/opt/homebrew|$system&|g" \
     -e "s|/usr/bin/|$system&|g" -e "s|/etc/os-release|$system&|g" \
     "$root/installer/dependencies.sh" >"$box/source tree/installer/dependencies.sh"
   # A system path that was not rewritten could reach the real system.
-  if sed -e 's|^#!/bin/sh$||' -e 's|^  /bin/sh "||' \
+  if sed -e 's|^#!/bin/sh$||' -e 's|^  /bin/sh "||' -e 's|^ */opt/homebrew/bin on PATH;||' \
     "$installer" "$box/source tree/installer/dependencies.sh" |
     grep -E '(^|[^A-Za-z0-9._-])/(usr|etc|bin|sbin|opt)([^A-Za-z0-9]|$)' >"$output"; then
     fail 'a system path is not redirected to the fakes'

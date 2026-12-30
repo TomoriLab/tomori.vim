@@ -95,6 +95,9 @@ new_box() {
   ln -s "$(command -v stat)" "$box/usr/bin/stat"
   for tool in sed readlink mkdir dirname cat ln; do ln -s "$(command -v "$tool")" "$box/bin/$tool"; done
   ln -s "$box/fake" "$box/bin/nvim"
+  # The simulated system is Linux on every host.
+  printf '#!/bin/sh\n[ "$*" = -s ] && echo Linux\n' >"$box/bin/uname"
+  chmod +x "$box/bin/uname"
   : >"$box/installer/enable.lua"
   # Absolute paths are rewritten here, so the script itself needs no test override.
   sed -e "s#/usr/bin/#$box/usr/bin/#g" -e "s#/usr/lib#$box/usr/lib#g" \

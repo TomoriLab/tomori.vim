@@ -209,6 +209,10 @@ screens documents
 [ "$before" = "$(fingerprint "$source_tree")" ] || fail 'the checkout was written'
 pass 'the terms and license of the project are shown in full and can be accepted'
 
+# This test replaces the reported system and makes its own HOME.
+expect 0 "$nvim" --clean --headless -n -l "$root/tests/installer_macos.lua"
+pass 'Apple silicon Macs are offered tool setup, and Intel Macs are refused'
+
 sandbox blocked
 mkdir -p "$HOME/.local/bin"
 echo 'not managed by tomori.vim' >"$launcher"
